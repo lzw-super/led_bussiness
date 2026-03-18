@@ -1,0 +1,23 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Debug image_process (LED Inference)",
+            "type": "python",
+            "request": "launch",
+            "program": "${workspaceFolder}/scripts/image_process_sub.py",
+            "console": "integratedTerminal",
+            "cwd": "${workspaceFolder}",
+            "args": [
+                "-p", "/home/shared_files/model_weights/led/LED+NAFNet_Pretrain_None_None_CVPR20_Setting_Ratio100-300.pth",
+                "--data_path", "/home/shared_files/datasets/led/test_raw/",
+                "--save_path", "${workspaceFolder}/results/",
+                "-opt", "${workspaceFolder}/options/base/network_g/repnr_nafnet.yaml",
+                "--ratio", "100",
+                "--bps", "16" ,
+                "--led"
+            ],
+            "justMyCode": true
+        }
+    ]
+}
