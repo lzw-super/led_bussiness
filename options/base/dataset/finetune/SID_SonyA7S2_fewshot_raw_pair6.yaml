@@ -11,5 +11,5 @@ datasets:
 
     use_hflip: true
     use_rot: true
-    crop_size: 1024
+    crop_size: 512
     load_in_mem: true

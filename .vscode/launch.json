@@ -18,6 +18,52 @@
                 "--led"
             ],
             "justMyCode": true
+        },
+        {
+            "name": "Debug benckmark.py (LED)",
+            "type": "python",
+            "request": "launch",
+            "program": "${workspaceFolder}/scripts/benckmark.py",
+            "console": "integratedTerminal",
+            "cwd": "${workspaceFolder}",
+            "args": [
+                "-t", "test",
+                "-p", "${workspaceFolder}/pretrained/network_g/LED_Deploy_SID_SonyA7S2_CVPR20_Setting_Ratio100-300.pth",
+                "--dataset", "SID", "SonyA7S2",
+                "--led",
+                "--save_img"
+            ],
+            "justMyCode": true
+        },
+        {
+            "name": "Debug LED test.py (SID SonyA7S2)",
+            "type": "python",
+            "request": "launch",
+            "program": "led/test.py",
+            "console": "integratedTerminal",
+            "cwd": "${workspaceFolder}",
+            "args": [
+                "-opt", "${workspaceFolder}/options/base/test/base.yaml",
+                "--force_yml",
+                "name=test",
+                "base:1=${workspaceFolder}/options/base/dataset/test/SID_SonyA7S2_val_split.yaml",
+                "path:pretrain_network_g=${workspaceFolder}/pretrained/network_g/LED_Deploy_SID_SonyA7S2_CVPR20_Setting_Ratio100-300.pth",
+                "val:save_img=True",
+                "path:param_key_g=params_deploy"
+            ],
+            "justMyCode": true
+        },
+        {
+            "name": "Debug LED Train (SID_SonyA7S2)",
+            "type": "python",
+            "request": "launch",
+            "program": "led/train.py",
+            "console": "integratedTerminal",
+            "cwd": "${workspaceFolder}",
+            "args": [
+                "-opt", "options/LED/finetune/my_data.yaml"   // options/LED/finetune/my_data.yaml         options/LED/finetune/SID_SonyA7S2_CVPR20_ELD_Setting.yaml
+            ],
+            "justMyCode": true
         }
     ]
 }

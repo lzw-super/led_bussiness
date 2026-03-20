@@ -1,0 +1,14 @@
+datasets:
+  train:
+    name: mydataFewShot4x_3-19_vary
+    type: PairedRAWDataset
+    dataroot: /home/shared_files/datasets/led/test_raw/3-19-vary/
+    postfix: ~
+    which_meta: gt
+    data_pair_list: /home/shared_files/datasets/led/test_raw/3-19-vary/pair_list.txt
+    zero_clip: false
+
+    use_hflip: true
+    use_rot: true
+    crop_size: 512
+    load_in_mem: true

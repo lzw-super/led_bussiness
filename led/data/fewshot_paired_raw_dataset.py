@@ -57,8 +57,17 @@ class FewshotPairedRAWDataset(data.Dataset):
         ccm = Sony_A7S2_CCM.copy()
         black_level = np.array(raw.black_level_per_channel,
                                 dtype='float32').reshape(4, 1, 1)
-        white_level = np.array(raw.camera_white_level_per_channel,
-                                dtype='float32').reshape(4, 1, 1)
+        # FIX: 处理某些相机 white_level 不是4个值的情况
+        # 类似于 image_process_sub.py 中的修复
+        if raw.camera_white_level_per_channel is not None:
+            white_level = np.array(raw.camera_white_level_per_channel,
+                                    dtype='float32')
+        else:
+            white_level = np.array(raw.white_level, dtype='float32')
+        # 如果是单个值，重复4次（对应4个通道）
+        if white_level.size == 1:
+            white_level = white_level.repeat(4)
+        white_level = white_level.reshape(4, 1, 1)
         im = pack_raw_bayer(raw_vis, raw_pattern).astype('float32')
         raw.close()
 

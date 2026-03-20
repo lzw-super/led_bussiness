@@ -84,7 +84,14 @@ def readimg(path):
     wb /= wb[1]
     cam2rgb = np.array(raw.rgb_camera_matrix[:3, :3]).copy()
     black_level = np.array(raw.black_level_per_channel).reshape(4, 1, 1)
-    white_level = np.array(raw.camera_white_level_per_channel).reshape(4, 1, 1)
+    # FIX: 处理某些相机 white_level 不是4个值的情况
+    if raw.camera_white_level_per_channel is not None:
+        white_level = np.array(raw.camera_white_level_per_channel)
+    else:
+        white_level = np.array(raw.white_level)
+    if white_level.size == 1:
+        white_level = white_level.repeat(4)
+    white_level = white_level.reshape(4, 1, 1)
     raw.close()
     return pack_raw_bayer(raw_vis, raw_pattern), wb, cam2rgb, black_level, white_level
 

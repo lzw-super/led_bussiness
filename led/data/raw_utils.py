@@ -19,13 +19,13 @@ def read_img(raw_path):
     
     # Process black and white levels
     black_level = np.array(raw.black_level_per_channel, dtype=np.float32).reshape(1, 4, 1, 1)
-    white_level = np.array(raw.camera_white_level_per_channel, dtype=np.float32)
-    
-    if (white_level == None).any():
+    # FIX: 处理某些相机 white_level 不是4个值的情况
+    if raw.camera_white_level_per_channel is not None:
+        white_level = np.array(raw.camera_white_level_per_channel, dtype=np.float32)
+    else:
         white_level = np.array(raw.white_level, dtype=np.float32)
     if white_level.size == 1:
         white_level = white_level.repeat(4, 0)
-        
     white_level = white_level.reshape(1, 4, 1, 1)
     raw_packed = torch.from_numpy(np.float32(pack_raw_bayer(raw_vis, raw_pattern))[np.newaxis]).contiguous()
     black_level = torch.from_numpy(black_level).contiguous()

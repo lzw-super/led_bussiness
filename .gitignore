@@ -2,7 +2,9 @@
 expman/
 
 # ignored folders
-datasets/*
+datasets/EMoR
+datasets/ICCV23-LED
+
 experiments/*
 results/*
 tb_logger/*

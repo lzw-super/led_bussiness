@@ -188,3 +188,5 @@ See `docs/develop.md` for:
 ## License
 
 The code is licensed under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) for non-commercial use only. Commercial use requires formal permission.
+
+使用中文回答我的问题添加的注释也用中文。

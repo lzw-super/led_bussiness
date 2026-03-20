@@ -1,0 +1,11 @@
+# 微调
+
+## 训练指令
+python led/train.py -opt options/LED/finetune/my_data.yaml
+
+## 测试指令
+python scripts/image_process_sub.py -p /home/lizhengwu/desktop/LED/experiments/LED_Finetune_mydata_3-19_vary_CVPR20_ELD_Setting/models/net_g_latest.pth --data_path /home/shared_files/datasets/led/test_raw/mydata/ --save_path ./results/mydata_vary/ -opt ./options/base/network_g/repnr_unet.yaml --ratio 150 --bps 16 --led --save_original --save_comparison  --finetune
+### 一些路径地址
+- /home/shared_files/model_weights/led/LED_Pretrain_None_None_CVPR20_Setting_Ratio100-300.pth
+- /home/lizhengwu/desktop/LED/experiments/LED_Finetune_SID_SonyA7S2_CVPR20_ELD_Setting_archived_20260318_222806/models/net_g_latest.pth
+- /home/lizhengwu/desktop/LED/experiments/LED_Finetune_mydata_CVPR20_ELD_Setting/models/net_g_latest.pth
