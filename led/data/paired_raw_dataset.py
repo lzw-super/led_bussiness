@@ -91,7 +91,7 @@ class PairedRAWDataset(data.Dataset):
                            dtype='float32').copy()
             black_level = np.array(raw.black_level_per_channel,
                                    dtype='float32').reshape(4, 1, 1)
-            # FIX: 处理某些相机 white_level 不是4个值的情况
+            # FIX: 处理某些相机 white_level 不是4个值的情况 加上，不然报错
             if raw.camera_white_level_per_channel is not None:
                 white_level = np.array(raw.camera_white_level_per_channel,
                                        dtype='float32')

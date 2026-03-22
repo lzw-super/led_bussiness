@@ -1,0 +1,23 @@
+base:
+- options/base/dataset/pretrain/SID_raw_gt.yaml           # train dataset 之前处理的gt-sony数据
+- options/base/dataset/test/SID_SonyA7S2_val_split.yaml   # test dataset
+- options/base/network_g/repnr_unet_mine.yaml                  # network_g 基础网络框架配置
+- options/base/noise_g/noise_g_virtual.yaml               # noise_g  噪声网络配置
+- options/base/pretrain/CVPR20_ELD.yaml                   # 训练策略
+- options/base/val_and_logger.yaml                        # val + logger
+
+name: mine_LED_Pretrain_CVPR20_ELD_Setting
+model_type: RAWImageDenoisingModel
+scale: 1
+num_gpu: 1
+manual_seed: 2022
+
+path:
+  pretrain_network_g: ~
+  predefined_noise_g: /home/shared_files/model_weights/led/VirtualNoisyPairGenerator_ELD_ptrqc_5VirtualCameras.pth
+  strict_load_g: true
+  resume_state: ~
+  CRF: datasets/EMoR # Color Response Function（颜色响应函数），是 RAW 图像从 “RAW 域” 转换到 “sRGB 域” 的核心参数
+
+val:
+  illumination_correct: true

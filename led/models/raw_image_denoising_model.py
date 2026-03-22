@@ -33,7 +33,7 @@ class RAWImageDenoisingModel(RAWBaseModel):
             self.net_g = build_repnr_arch_from_base(self.net_g, **repnr_opt)
             self.net_g.pretrain()
         self.net_g = self.model_to_device(self.net_g)
-        self.print_network(self.net_g)
+        self.print_network(self.net_g)  # 打印网络结构 可注销
 
         if 'noise_g' in opt:
             self.noise_g = self.build_noise_g(opt['noise_g'])

@@ -154,7 +154,7 @@ def train_pipeline(root_path):
     for epoch in range(start_epoch, total_epochs + 1):
         train_sampler.set_epoch(epoch)
         prefetcher.reset()
-        current_iter = resume_state['iter'] if resume_state else 0
+        # current_iter = resume_state['iter'] if resume_state else 0
         train_data = prefetcher.next()
 
         while train_data is not None:

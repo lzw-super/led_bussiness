@@ -11,5 +11,5 @@ datasets:
 
     use_hflip: true
     use_rot: true
-    crop_size: ~
+    crop_size: ~  #默认512
     load_in_mem: false

@@ -54,7 +54,7 @@
             "justMyCode": true
         },
         {
-            "name": "Debug LED Train (SID_SonyA7S2)",
+            "name": "Debug LED Train-finetune (SID_SonyA7S2)",
             "type": "python",
             "request": "launch",
             "program": "led/train.py",
@@ -62,6 +62,19 @@
             "cwd": "${workspaceFolder}",
             "args": [
                 "-opt", "options/LED/finetune/my_data.yaml"   // options/LED/finetune/my_data.yaml         options/LED/finetune/SID_SonyA7S2_CVPR20_ELD_Setting.yaml
+            ],
+            "justMyCode": true
+        },
+        {
+            "name": "Debug LED Train-pre (SID_SonyA7S2)",
+            "type": "python",
+            "request": "launch",
+            "program": "led/train.py",
+            "console": "integratedTerminal",
+            "cwd": "${workspaceFolder}",
+            "args": [
+                "-opt", "options/LED/pretrain/CVPR20_ELD_Setting.yaml"
+                // pretrian ：  options/LED/pretrain/CVPR20_ELD_Setting_mine.yaml options/LED/pretrain/CVPR20_ELD_Setting.yaml options/LED/pretrain/CVPR20_ELD_Setting.yaml
             ],
             "justMyCode": true
         }

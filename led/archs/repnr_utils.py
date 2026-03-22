@@ -51,7 +51,7 @@ class RepNRConv2d(nn.Module):
         self.padding = _reverse_repeat_tuple(conv2d.padding, 2)
         self.padding_mode = 'constant' if conv2d.padding_mode == 'zeros' else conv2d.padding_mode
         self.dilation = conv2d.dilation
-        self.groups = conv2d.groups
+        self.groups = conv2d.groups  # 关键：保存原卷积的groups（深度可分离的groups=in_channels）
         self.bias = conv2d.bias is not None
 
         main_weight = conv2d.weight.data.clone()
@@ -123,28 +123,104 @@ class RepNRConv2d(nn.Module):
             self.forward = self._reparameterize_forward
             self.forward_type = 'reparameterize'
 
-    @staticmethod
-    def _sequential_reparamterize(k1, b1, k2, b2):
+    # @staticmethod  old
+    # def _sequential_reparamterize(k1, b1, k2, b2):
+    #     # k1, b1 is the weight and bias of alignment
+    #     def depthwise_to_normal(k, padding):
+    #         k = k.reshape(-1)
+    #         k = torch.diag(k).unsqueeze(-1).unsqueeze(-1)
+    #         k = F.pad(k, _reverse_repeat_tuple(padding, 2), mode='constant', value=0.0)
+    #         return k
+
+    #     def bias_pad(b, padding):
+    #         return F.pad(b, _reverse_repeat_tuple(padding, 2), mode='replicate')
+
+    #     padding = (k2.shape[-2] - 1) // 2, (k2.shape[-1] - 1) // 2
+    #     k1 = depthwise_to_normal(k1, padding)
+    #     k = F.conv2d(k2, k1, stride=1, padding='same')
+    #     b = F.conv2d(bias_pad(b1, padding), k2, bias=b2, stride=1).reshape(-1)
+    #     return k, b
+
+    @staticmethod # for dws
+    def _sequential_reparamterize(k1, b1, k2, b2, groups=1):  # 新增groups参数
         # k1, b1 is the weight and bias of alignment
-        def depthwise_to_normal(k, padding):
-            k = k.reshape(-1)
-            k = torch.diag(k).unsqueeze(-1).unsqueeze(-1)
-            k = F.pad(k, _reverse_repeat_tuple(padding, 2), mode='constant', value=0.0)
-            return k
+        # k2, b2 is the weight and bias of the main convolution
 
-        def bias_pad(b, padding):
-            return F.pad(b, _reverse_repeat_tuple(padding, 2), mode='replicate')
+        if groups > 1:
+            # 对于深度可分离卷积(groups > 1)：
+            # k1 (align_weight) 形状: [1, C, 1, 1]，C = in_channels = groups
+            # k2 (main_weight) 形状: [C, 1, H, W]
+            # 融合方式：每个通道的对齐权重直接乘到对应的深度卷积核上
+            # fused_weight[i] = k1[i] * k2[i]
+            padding = (k2.shape[-2] - 1) // 2, (k2.shape[-1] - 1) // 2
 
-        padding = (k2.shape[-2] - 1) // 2, (k2.shape[-1] - 1) // 2
-        k1 = depthwise_to_normal(k1, padding)
-        k = F.conv2d(k2, k1, stride=1, padding='same')
-        b = F.conv2d(bias_pad(b1, padding), k2, bias=b2, stride=1).reshape(-1)
-        return k, b
+            # 将对齐权重 reshape 为 [C, 1, 1, 1] 以便广播乘法
+            align_w = k1.reshape(groups, 1, 1, 1)
+            # 对齐权重与主卷积权重相乘
+            k = align_w * k2
 
+            # 处理偏置
+            # aligned_x = x * align_weight + align_bias
+            # 然后卷积: out = conv(aligned_x) = conv(x * align_w + align_b)
+            # = conv(x * align_w) + conv(align_b)
+            # 偏置融合需要对 align_bias 进行卷积
+            if b1 is not None:
+                # align_bias 形状: [1, C, 1, 1]，需要 pad 到卷积核大小
+                align_b = b1.reshape(-1)  # [C]
+                # 对每个通道的偏置进行填充并计算卷积后的偏置贡献
+                # 对于深度卷积，每个通道独立，所以 conv(align_b) = sum(align_b * kernel)
+                # 简化计算：直接用 align_b 与卷积核的求和
+                # 但实际上更准确的方法是用 F.conv2d
+                # 创建一个形状为 [1, C, H, W] 的张量，填充 align_b
+                align_b_padded = F.pad(align_b.reshape(1, groups, 1, 1),
+                                       _reverse_repeat_tuple(padding, 2),
+                                       mode='replicate')
+                # 计算 conv(align_b) 的贡献
+                b_from_align = F.conv2d(align_b_padded, k2, groups=groups).reshape(-1)
+                b = b_from_align + (b2 if b2 is not None else 0)
+            else:
+                b = b2
+
+            return k, b
+        else:
+            # 对于普通卷积(groups=1)：使用原来的对角矩阵方法
+            def depthwise_to_normal(k, padding):
+                k = k.reshape(-1)
+                k = torch.diag(k).unsqueeze(-1).unsqueeze(-1)
+                k = F.pad(k, _reverse_repeat_tuple(padding, 2), mode='constant', value=0.0)
+                return k
+
+            def bias_pad(b, padding):
+                return F.pad(b, _reverse_repeat_tuple(padding, 2), mode='replicate')
+
+            padding = (k2.shape[-2] - 1) // 2, (k2.shape[-1] - 1) // 2
+            k1_transformed = depthwise_to_normal(k1, padding)
+            k = F.conv2d(k2, k1_transformed, stride=1, padding='same')
+            # 对于普通卷积，需要正确处理 b1 可能为 None 的情况
+            if b1 is not None:
+                b = F.conv2d(bias_pad(b1, padding), k2, bias=b2, stride=1).reshape(-1)
+            else:
+                b = b2
+            return k, b
     @staticmethod
     def _parallel_reparamterize(k1, b1, k2, b2):
         return k1 + k2, b1 + b2
 
+    # @property
+    # def _weight_and_bias(self):
+    #     index = self.cur_branch
+    #     align_weight = self.align_weights[index]
+    #     align_bias = self.align_biases[index] if self.align_biases is not None \
+    #         else torch.zeros_like(align_weight)
+
+    #     main_weight, main_bias = self._sequential_reparamterize(
+    #         align_weight, align_bias, self.main_weight, self.main_bias)
+
+    #     if hasattr(self, 'aux_weight'):
+    #         main_weight, main_bias = self._parallel_reparamterize(
+    #             main_weight, main_bias, self.aux_weight, self.aux_bias)
+
+    #     return main_weight, main_bias
     @property
     def _weight_and_bias(self):
         index = self.cur_branch
@@ -152,19 +228,23 @@ class RepNRConv2d(nn.Module):
         align_bias = self.align_biases[index] if self.align_biases is not None \
             else torch.zeros_like(align_weight)
 
+        # 获取分组数（优先读取depthwise的groups，否则默认1）
+        groups = getattr(self, 'groups', 1)
+
         main_weight, main_bias = self._sequential_reparamterize(
-            align_weight, align_bias, self.main_weight, self.main_bias)
+            align_weight, align_bias, self.main_weight, self.main_bias, groups=groups)  # 传入groups
 
         if hasattr(self, 'aux_weight'):
             main_weight, main_bias = self._parallel_reparamterize(
                 main_weight, main_bias, self.aux_weight, self.aux_bias)
 
         return main_weight, main_bias
-
     def _reparameterize_forward(self, x):
         weight, bias = self._weight_and_bias
         x = F.pad(x, self.padding, self.padding_mode, value=0.0)
-        x = F.conv2d(x, weight, bias, stride=self.stride)
+        # 对于深度可分离卷积，需要传入groups参数
+        groups = getattr(self, 'groups', 1)
+        x = F.conv2d(x, weight, bias, stride=self.stride, groups=groups)
         return x
 
     def _trivial_forward(self, x):
@@ -175,7 +255,9 @@ class RepNRConv2d(nn.Module):
 
         aligned_x = x * align_weight + align_bias
         padded_aligned_x = F.pad(aligned_x, self.padding, self.padding_mode, value=0.0)
-        main_x = F.conv2d(padded_aligned_x, self.main_weight, self.main_bias, stride=self.stride)
+        # 对于深度可分离卷积，需要传入groups参数
+        groups = getattr(self, 'groups', 1)
+        main_x = F.conv2d(padded_aligned_x, self.main_weight, self.main_bias, stride=self.stride, groups=groups)
 
         if hasattr(self, 'aux_weight'):
             padded_x = F.pad(x, self.padding, self.padding_mode, value=0.0)
@@ -196,7 +278,9 @@ class RepNRConv2d(nn.Module):
         features['aligned_feat'] = aligned_x
 
         padded_aligned_x = F.pad(aligned_x, self.padding, self.padding_mode, value=0.0)
-        main_x = F.conv2d(padded_aligned_x, self.main_weight, self.main_bias, stride=self.stride)
+        # 对于深度可分离卷积，需要传入groups参数
+        groups = getattr(self, 'groups', 1)
+        main_x = F.conv2d(padded_aligned_x, self.main_weight, self.main_bias, stride=self.stride, groups=groups)
         features['main_feat'] = main_x
 
         if hasattr(self, 'aux_weight'):
