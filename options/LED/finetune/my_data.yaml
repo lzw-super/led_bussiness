@@ -5,7 +5,7 @@ base:
 - options/base/finetune/CVPR20_ELD.yaml                              # train
 - options/base/val_and_logger.yaml                                   # val + logger
 
-name: LED_Finetune_mydata_3-19_vary_CVPR20_ELD_Setting
+name: test_LED_Finetune_mydata_3-19_vary_CVPR20_ELD_Setting
 model_type: LEDFinetuneModel
 scale: 1
 num_gpu: 1

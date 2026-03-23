@@ -108,7 +108,7 @@ class RepNRConv2d(nn.Module):
         self._init_from_conv2d(conv2d)
         self._init_alignments(align_opts)
         if aux_conv_opts:
-            self._init_aux_conv(aux_conv_opts)
+            self._init_aux_conv(aux_conv_opts)   #微调时设置，模型外噪声拟合参数
 
         self.cur_branch = -1
         self.forward = self._reparameterize_forward if forward_type == 'reparameterize' \
@@ -232,15 +232,15 @@ class RepNRConv2d(nn.Module):
         groups = getattr(self, 'groups', 1)
 
         main_weight, main_bias = self._sequential_reparamterize(
-            align_weight, align_bias, self.main_weight, self.main_bias, groups=groups)  # 传入groups
+            align_weight, align_bias, self.main_weight, self.main_bias, groups=groups)  # 传入groups  计算类比的卷积的参数
 
         if hasattr(self, 'aux_weight'):
             main_weight, main_bias = self._parallel_reparamterize(
                 main_weight, main_bias, self.aux_weight, self.aux_bias)
 
         return main_weight, main_bias
-    def _reparameterize_forward(self, x):
-        weight, bias = self._weight_and_bias
+    def _reparameterize_forward(self, x):    # 被换成repnr的前向传播函数
+        weight, bias = self._weight_and_bias   #获取对应分支的权重参数
         x = F.pad(x, self.padding, self.padding_mode, value=0.0)
         # 对于深度可分离卷积，需要传入groups参数
         groups = getattr(self, 'groups', 1)
@@ -377,11 +377,11 @@ class RepNRBase(nn.Module):
             align_conv.align_weights[i].requires_grad_(pretrain)
             if align_conv.align_biases is not None:
                 align_conv.align_biases[i].requires_grad_(pretrain)
-        align_conv.align_weights[-1].requires_grad_(finetune)
+        align_conv.align_weights[-1].requires_grad_(finetune)  # 最后一个分支的参数用于微调
         if align_conv.align_biases is not None:
             align_conv.align_biases[-1].requires_grad_(finetune)
 
-        # main weight and bias
+        # main weight and bias   原始的2d卷积权重
         align_conv.main_weight.requires_grad_(pretrain)
         if align_conv.main_bias is not None:
             align_conv.main_bias.requires_grad_(pretrain)

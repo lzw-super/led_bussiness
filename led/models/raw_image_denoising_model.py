@@ -230,7 +230,7 @@ class LEDFinetuneModel(RAWBaseModel):
             raise NotImplementedError()
 
         # set up optimizers and schedulers
-        self.setup_optimizers()
+        self.setup_optimizers()  #预训练和微调的设置不同
         self.setup_schedulers()
 
     def setup_optimizers(self):
@@ -357,7 +357,7 @@ class LEDFinetuneModel(RAWBaseModel):
             if isinstance(self.net_g, RepNRBase):
                 self.save_network([
                     self.net_g, self.net_g.deploy()
-                ], 'net_g', current_iter, param_key=['params', 'params_deploy'])
+                ], 'net_g', current_iter, param_key=['params', 'params_deploy'])  #deploy是将三个卷积参数aligment、aux_conv以及mian合并为一个卷积参数
             else:
                 self.save_network(self.net_g, 'net_g', current_iter)
         self.save_training_state(epoch, current_iter)

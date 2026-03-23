@@ -157,10 +157,21 @@ class BaseModel():
 
         net = self.get_bare_model(net)
         net_str = str(net)
-        net_params = sum(map(lambda x: x.numel(), net.parameters()))
+
+        # 统计参数量
+        total_params = sum(p.numel() for p in net.parameters())
+        trainable_params = sum(p.numel() for p in net.parameters() if p.requires_grad)
+        frozen_params = total_params - trainable_params
+
+        # 计算模型大小 (MB), 假设 float32
+        model_size_mb = total_params * 4 / (1024 * 1024)
 
         logger = get_root_logger()
-        logger.info(f'Network: {net_cls_str}, with parameters: {net_params:,d}')
+        logger.info(f'Network: {net_cls_str}')
+        logger.info(f'  Total parameters: {total_params:,d}')
+        logger.info(f'  Trainable parameters: {trainable_params:,d}')
+        logger.info(f'  Frozen parameters: {frozen_params:,d}')
+        logger.info(f'  Model size: {model_size_mb:.2f} MB (float32)')
         logger.info(net_str)
 
     def _set_lr(self, lr_groups_l):

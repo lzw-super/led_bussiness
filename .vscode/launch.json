@@ -9,13 +9,16 @@
             "console": "integratedTerminal",
             "cwd": "${workspaceFolder}",
             "args": [
-                "-p", "/home/shared_files/model_weights/led/LED+NAFNet_Pretrain_None_None_CVPR20_Setting_Ratio100-300.pth",
-                "--data_path", "/home/shared_files/datasets/led/test_raw/",
-                "--save_path", "${workspaceFolder}/results/",
-                "-opt", "${workspaceFolder}/options/base/network_g/repnr_nafnet.yaml",
-                "--ratio", "100",
-                "--bps", "16" ,
-                "--led"
+                "-p", "/home/lizhengwu/desktop/LED/experiments/Tiny_LED_Pretrain_16/models/net_g_latest.pth",
+                "--data_path", "/home/shared_files/datasets/led/test_raw/mydata/",
+                "--save_path", "./results/mydata_vary_dws_16/",
+                "-opt", "options/base/network_g/repnr_unet_tiny_16.yaml",
+                "--ratio", "30",
+                "--bps", "16",
+                "--led",
+                "--save_original",
+                "--save_comparison",
+                // "--finetune"
             ],
             "justMyCode": true
         },
