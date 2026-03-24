@@ -9,11 +9,14 @@ base:
 - options/base/pretrain/CVPR20_ELD.yaml                   # 训练策略
 - options/base/val_and_logger.yaml                        # 验证和日志配置
 
-name: Tiny_LED_Pretrain_16
+name: Tiny_LED_Pretrain_16_200k_1-200
 model_type: RAWImageDenoisingModel
 scale: 1
 num_gpu: 1
 manual_seed: 2022
+datasets:
+  train:
+    ratio_range: [1, 200]
 
 path:
   pretrain_network_g: ~

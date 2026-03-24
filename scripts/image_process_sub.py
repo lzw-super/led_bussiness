@@ -225,10 +225,8 @@ def create_comparison_visualization(original_rgb, denoised_rgb, filename, ratio,
     plt.suptitle(f'File: {filename}', fontsize=16, fontweight='bold', y=1.02)
 
     # Save visualization
-    if fintune:
-        vis_path = os.path.join(save_dir, f'{filename}_comparison_fintune.png')
-    else:
-        vis_path = os.path.join(save_dir, f'{filename}_comparison.png')
+
+    vis_path = os.path.join(save_dir, f'{filename}_comparison.png')
     plt.savefig(vis_path, dpi=150, bbox_inches='tight', facecolor='white')
     plt.close()
 
@@ -369,6 +367,8 @@ def image_process():
         # Save comparison visualization if requested
         if args.save_comparison:
             filename = os.path.splitext(os.path.basename(raw_path))[0]
+            if args.finetune:
+                filename += '_fintune'
             vis_path = create_comparison_visualization(
                 rgb_original, rgb_denoised, filename, ratio, args.save_path, args.finetune)
             print(f'Comparison: {vis_path}')

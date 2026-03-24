@@ -11,5 +11,5 @@ datasets:
 
     use_hflip: true
     use_rot: true
-    crop_size: ~  #默认512
+    crop_size: ~  #默认原始图像大小保持不变，设置则训练时随机裁剪，验证时中心裁剪
     load_in_mem: false

@@ -5,7 +5,7 @@ base:
 - options/base/finetune/CVPR20_ELD.yaml                              # train
 - options/base/val_and_logger.yaml                                   # val + logger
 
-name: test_LED_Finetune_mydata_3-19_vary_CVPR20_ELD_Setting
+name: official_LED_Finetune_mydata_3-19_vary_CVPR20_ELD_Setting
 model_type: LEDFinetuneModel
 scale: 1
 num_gpu: 1
@@ -18,7 +18,7 @@ repnr_opt:
     init: zero_init_
 
 path:
-  pretrain_network_g: pretrained/network_checkpoint/LED_Pretrain_None_None_CVPR20_Setting_Ratio100-300.pth
+  pretrain_network_g: experiments/official_LED_Pretrain_CVPR20_ELD_Setting/models/net_g_latest.pth
   strict_load_g: false
   resume_state: ~
   CRF: datasets/EMoR

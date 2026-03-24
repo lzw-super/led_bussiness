@@ -15,7 +15,7 @@ from led.utils.registry import ARCH_REGISTRY
 import torch
 from torch import nn
 from torch.nn import functional as F
-
+from led.utils.model_info import print_model_info
 
 class DepthwiseSeparableConv(nn.Module):
     """
@@ -82,8 +82,8 @@ class UNetArch_tiny(nn.Module):
 
         # ==================== 编码器 (Encoder) ====================
         # 第1层: inchannels → channels
-        self.conv1_1 = DepthwiseSeparableConv(inchannels, channels, kernel_size=3, stride=1, padding=1)
-        self.conv1_2 = DepthwiseSeparableConv(channels, channels, kernel_size=3, stride=1, padding=1)
+        self.conv1_1 = nn.Conv2d(inchannels, channels, kernel_size=3, stride=1, padding=1)
+        self.conv1_2 = nn.Conv2d(channels, channels, kernel_size=3, stride=1, padding=1)
         self.pool1 = nn.MaxPool2d(kernel_size=2)  # 尺寸减半
 
         # 第2层: channels → channels*2
@@ -98,6 +98,7 @@ class UNetArch_tiny(nn.Module):
 
         # ==================== 瓶颈层 (Bottleneck) ====================
         self.bottleneck = DepthwiseSeparableConv(channels * 4, channels * 4, kernel_size=3, stride=1, padding=1)
+        self.bottleneck_sub = DepthwiseSeparableConv(channels * 4, channels * 4, kernel_size=3, stride=1, padding=1)
 
         # ==================== 解码器 (Decoder) ====================
         # 上采样层3: channels*4 → channels*2
@@ -115,8 +116,8 @@ class UNetArch_tiny(nn.Module):
         # 上采样层1: channels → channels
         self.up1 = nn.ConvTranspose2d(channels, channels, kernel_size=2, stride=2)
         # 拼接后: channels + channels = channels*2
-        self.conv_up1_1 = DepthwiseSeparableConv(channels * 2, channels, kernel_size=3, stride=1, padding=1)
-        self.conv_up1_2 = DepthwiseSeparableConv(channels, channels, kernel_size=3, stride=1, padding=1)
+        self.conv_up1_1 = nn.Conv2d(channels * 2, channels, kernel_size=3, stride=1, padding=1)
+        self.conv_up1_2 = nn.Conv2d(channels, channels, kernel_size=3, stride=1, padding=1)
 
         # ==================== 输出层 ====================
         # 使用普通卷积，不转换RepNR
@@ -188,6 +189,7 @@ class UNetArch_tiny(nn.Module):
 
         # ==================== 瓶颈层 ====================
         bn = self.lrelu(self.bottleneck(pool3))
+        bn = self.lrelu(self.bottleneck_sub(bn))
 
         # ==================== 解码器 ====================
         # 上采样层3
@@ -227,12 +229,13 @@ def count_parameters(model):
 if __name__ == "__main__":
     # 测试模型
     model = UNetArch_tiny(inchannels=4, outchannels=4, channels=32)
-    total, trainable = count_parameters(model)
+    print_model_info(model, model_name='Denoising Network')
+    # total, trainable = count_parameters(model)
 
-    print(f"UNetArch_tiny 参数统计:")
-    print(f"  总参数量: {total:,d}")
-    print(f"  可训练参数: {trainable:,d}")
-    print(f"  模型大小: {total * 4 / 1024 / 1024:.2f} MB (float32)")
+    # print(f"UNetArch_tiny 参数统计:")
+    # print(f"  总参数量: {total:,d}")
+    # print(f"  可训练参数: {trainable:,d}")
+    # print(f"  模型大小: {total * 4 / 1024 / 1024:.2f} MB (float32)")
 
     # 测试前向传播
     x = torch.randn(1, 4, 100, 100)
