@@ -64,7 +64,7 @@
             "console": "integratedTerminal",
             "cwd": "${workspaceFolder}",
             "args": [
-                "-opt", "options/LED/finetune/mydata_official.yaml"   // options/LED/finetune/my_data.yaml         options/LED/finetune/SID_SonyA7S2_CVPR20_ELD_Setting.yaml
+                "-opt", "options/LED/finetune/mydata_dws.yaml"   // options/LED/finetune/my_data.yaml         options/LED/finetune/SID_SonyA7S2_CVPR20_ELD_Setting.yaml
             ],
             "justMyCode": true
         },

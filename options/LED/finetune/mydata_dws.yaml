@@ -5,7 +5,7 @@ base:
 - options/base/finetune/CVPR20_ELD.yaml                              # train
 - options/base/val_and_logger.yaml                                   # val + logger
 
-name: dws_LED_Finetune_mydata_3-19_vary_CVPR20_ELD_Setting
+name: 100-300_dws_LED_Finetune_mydata_3-19_vary_CVPR20_ELD_Setting_16_200k   #改成对应名称用于区分
 model_type: LEDFinetuneModel
 scale: 1
 num_gpu: 1
@@ -18,7 +18,7 @@ repnr_opt:
     init: zero_init_
 
 path:
-  pretrain_network_g: experiments/Tiny_LED_Pretrain_16/models/net_g_latest.pth
+  pretrain_network_g: experiments/Tiny_LED_Pretrain_16_200k_100-300/models/net_g_latest.pth  #改成对应路径
   strict_load_g: false
   resume_state: ~
   CRF: datasets/EMoR

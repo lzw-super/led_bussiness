@@ -10,3 +10,4 @@
 - /home/lizhengwu/desktop/LED/experiments/LED_Finetune_SID_SonyA7S2_CVPR20_ELD_Setting_archived_20260318_222806/models/net_g_latest.pth
 - /home/lizhengwu/desktop/LED/experiments/LED_Finetune_mydata_CVPR20_ELD_Setting/models/net_g_latest.pth
 
+/home/lizhengwu/miniconda3/envs/LED-ICCV23/bin/python scripts/image_process_sub.py -p experiments/100-300_dws_LED_Finetune_mydata_3-19_vary_CVPR20_ELD_Setting_16_200k/models/net_g_latest.pth --data_path /home/shared_files/datasets/led/test_raw/mydata/ --save_path ./results/mydata_vary_dws_200k_100-300/ -opt ./options/base/network_g/repnr_unet_tiny_16.yaml --ratio 100 --bps 16 --led --save_original --save_comparison  --finetune

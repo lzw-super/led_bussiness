@@ -66,12 +66,13 @@ def load_network(net, load_path, strict=True, param_key='params'):
     net.load_state_dict(load_net, strict=strict)
 
 
-def print_model_info(net, model_name='Model'):
-    """打印模型的参数量和大小信息。
+def print_model_info(net, model_name='Model', input_shape=(1, 4, 256, 256)):
+    """打印模型的参数量、大小和FLOPs信息。
 
     Args:
         net: PyTorch模型
         model_name: 模型名称，用于打印输出
+        input_shape: 输入张量形状，用于计算FLOPs (B, C, H, W)
     """
     from led.archs.repnr_utils import RepNRBase
 
@@ -100,6 +101,14 @@ def print_model_info(net, model_name='Model'):
         print(f'  内存中总参数量:       {total_params:,d}')
         print(f'  实际保存的参数量:     {saved_params:,d}')
         print(f'  权重文件大小:         {saved_size_mb:.2f} MB (float32)')
+
+        # 计算 FLOPs
+        flops_info = calculate_flops(net, input_shape, model_type='RepNRBase')
+        if flops_info:
+            print(f'  ─────────────────────────────────────────')
+            print(f'  FLOPs:                {flops_info["flops_str"]}')
+            print(f'  MACs:                 {flops_info["macs_str"]}')
+
         print(f'{"="*60}')
         print(f'  注: RepNRBase 在内存中保存了两份模型参数，')
         print(f'      但权重文件只保存 repnr_module 的参数。')
@@ -125,7 +134,107 @@ def print_model_info(net, model_name='Model'):
         print(f'  可训练参数:     {trainable_params:,d}')
         print(f'  冻结参数:       {frozen_params:,d}')
         print(f'  模型大小:       {size_str} (float32)')
+
+        # 计算 FLOPs
+        flops_info = calculate_flops(net, input_shape, model_type='Normal')
+        if flops_info:
+            print(f'  ─────────────────────────────────────────')
+            print(f'  FLOPs:          {flops_info["flops_str"]}')
+            print(f'  MACs:           {flops_info["macs_str"]}')
+
         print(f'{"="*60}\n')
+
+
+def calculate_flops(model, input_shape=(1, 4, 256, 256), model_type='Normal'):
+    """计算模型的FLOPs和MACs。
+
+    Args:
+        model: PyTorch模型
+        input_shape: 输入张量形状 (B, C, H, W)
+        model_type: 模型类型 ('Normal' 或 'RepNRBase')
+
+    Returns:
+        dict: 包含FLOPs和MACs信息的字典，计算失败返回None
+    """
+    try:
+        # 尝试导入 fvcore 库 (更准确的 FLOPs 计算)
+        from fvcore.nn import FlopCountAnalysis
+        use_fvcore = True
+    except ImportError:
+        use_fvcore = False
+        print(f'  [提示] 未安装 fvcore 库')
+        try:
+            # 尝试导入 thop 库作为备选
+            from thop import profile, clever_format
+        except ImportError:
+            print(f'  [提示] 未安装 fvcore 或 thop 库，无法计算 FLOPs')
+            print(f'         安装命令: pip install fvcore 或 pip install thop')
+            return None
+
+    try:
+        # 创建输入张量
+        input_tensor = torch.randn(input_shape)
+
+        # 对于 RepNRBase 模型，需要特殊处理
+        from led.archs.repnr_utils import RepNRBase
+        if model_type == 'RepNRBase' and isinstance(model, RepNRBase):
+            model_to_profile = model.repnr_module
+            # 对于 fvcore，使用 deploy 后的模型进行计算
+            # 因为 RepNRConv2d 的 F.conv2d 调用无法被正确追踪
+            if use_fvcore:
+                # 使用 deploy 方法获取融合后的标准 Conv2d 模型
+                model_to_profile = model.deploy()
+        else:
+            model_to_profile = model
+
+        # 计算FLOPs
+        model_to_profile.eval()
+        with torch.no_grad():
+            if use_fvcore:
+                # 使用 fvcore 计算
+                flop_counter = FlopCountAnalysis(model_to_profile, input_tensor)
+                flops = flop_counter.total()
+                params = sum(p.numel() for p in model_to_profile.parameters())
+            else:
+                # 使用 thop 计算
+                flops, params = profile(model_to_profile, inputs=(input_tensor,), verbose=False)
+
+        # 格式化输出
+        if use_fvcore:
+            # fvcore 风格的格式化
+            flops_formatted = _format_number(flops)
+            macs_formatted = _format_number(flops // 2)
+        else:
+            from thop import clever_format
+            flops_formatted, _ = clever_format([flops, 1], "%.2f")
+            macs_formatted, _ = clever_format([flops // 2, 1], "%.2f")
+
+        macs = flops // 2  # MACs ≈ FLOPs / 2
+
+        return {
+            'flops': flops,
+            'macs': macs,
+            'flops_str': flops_formatted,
+            'macs_str': macs_formatted,
+            'params': params
+        }
+    except Exception as e:
+        print(f'  [警告] FLOPs 计算失败: {str(e)}')
+        import traceback
+        traceback.print_exc()
+        return None
+
+
+def _format_number(num):
+    """格式化大数字为可读字符串。"""
+    if num >= 1e9:
+        return f"{num / 1e9:.2f}G"
+    elif num >= 1e6:
+        return f"{num / 1e6:.2f}M"
+    elif num >= 1e3:
+        return f"{num / 1e3:.2f}K"
+    else:
+        return f"{num:.2f}"
 
 
 def get_available_device():
@@ -161,6 +270,52 @@ def read_img(raw_path):
     black_level = torch.from_numpy(black_level).contiguous()
     white_level = torch.from_numpy(white_level).contiguous()
     return raw, raw_pattern, raw_packed, black_level, white_level
+
+
+def safe_imwrite(path, img, debug_name='image'):
+    """安全地保存图像，检测并处理 NaN/Inf 值。
+
+    Args:
+        path: 保存路径
+        img: 图像数据 (numpy array)
+        debug_name: 用于调试输出的名称
+
+    Returns:
+        bool: 是否成功保存
+    """
+    # 检查图像是否有效
+    if img is None:
+        print(f'  [Warning] {debug_name} is None')
+        return False
+
+    # 检查 NaN 和 Inf
+    if np.isnan(img).any():
+        nan_count = np.isnan(img).sum()
+        print(f'  [Warning] {debug_name} contains {nan_count} NaN values, replacing with 0')
+        img = np.nan_to_num(img, nan=0.0)
+
+    if np.isinf(img).any():
+        inf_count = np.isinf(img).sum()
+        print(f'  [Warning] {debug_name} contains {inf_count} Inf values, clipping...')
+        img = np.nan_to_num(img, posinf=65535, neginf=0)
+
+    # 确保数据类型正确
+    if img.dtype == np.float32 or img.dtype == np.float64:
+        # 对于 float 类型，裁剪到有效范围
+        if img.max() > 65535 or img.min() < 0:
+            print(f'  [Warning] {debug_name} range: [{img.min():.1f}, {img.max():.1f}], clipping to valid range')
+        img = np.clip(img, 0, 65535).astype(np.uint16)
+
+    # 检查图像形状
+    if len(img.shape) not in [2, 3]:
+        print(f'  [Warning] {debug_name} has invalid shape: {img.shape}')
+        return False
+
+    # 保存图像
+    success = cv2.imwrite(path, img)
+    if not success:
+        print(f'  [Error] Failed to save {debug_name} to {path}')
+    return success
 
 
 def postprocess(raw, raw_pattern, im, bl, wl, output_bps=16):
@@ -281,6 +436,11 @@ def image_process():
         '--finetune', action='store_true',
         help='使用LED微调的模型时启用此标志。启用后会加载params_deploy参数而不是params。'
     )
+    parser.add_argument(
+        '--input_size', type=int, nargs=2, default=[128, 128],
+        metavar=('HEIGHT', 'WIDTH'),
+        help='用于计算FLOPs的输入图像尺寸 (高 宽)。默认: 128 128'
+    )
     args = parser.parse_args()
 
     print('Building network...')
@@ -327,7 +487,8 @@ def image_process():
     load_network(network_g, args.pretrained_network, param_key=param_key)
 
     # 打印模型参数量和大小信息
-    print_model_info(network_g, model_name='Denoising Network')
+    input_shape = (1, 4, args.input_size[0], args.input_size[1])
+    print_model_info(network_g, model_name='Denoising Network', input_shape=input_shape)
 
     device = get_available_device()
     network_g = network_g.to(device)
@@ -348,6 +509,16 @@ def image_process():
         result = network_g(im_input)
         result = result.clip(0, 1).cpu()
 
+        # 检查模型输出是否包含 NaN/Inf
+        if torch.isnan(result).any():
+            nan_count = torch.isnan(result).sum().item()
+            print(f'  [Warning] Model output contains {nan_count} NaN values!')
+            result = torch.nan_to_num(result, nan=0.0)
+        if torch.isinf(result).any():
+            inf_count = torch.isinf(result).sum().item()
+            print(f'  [Warning] Model output contains {inf_count} Inf values!')
+            result = torch.nan_to_num(result, posinf=1.0, neginf=0.0)
+
         # Postprocess denoised output
         rgb_denoised = postprocess(raw, raw_pattern, result, bl, wl, args.bps)
 
@@ -362,7 +533,7 @@ def image_process():
             if args.finetune:
                 original_save_path = original_save_path.replace('.png', '_fintune.png')
             print(f'Original: {original_save_path}')
-            cv2.imwrite(original_save_path, rgb_original)
+            safe_imwrite(original_save_path, rgb_original, debug_name='original')
 
         # Save comparison visualization if requested
         if args.save_comparison:
@@ -378,7 +549,7 @@ def image_process():
         if args.finetune:
             denoised_save_path = denoised_save_path.replace('.png', '_fintune.png')
         print(f'Denoised: {denoised_save_path}')
-        cv2.imwrite(denoised_save_path, rgb_denoised)
+        safe_imwrite(denoised_save_path, rgb_denoised, debug_name='denoised')
         raw.close()
 
 if __name__ == '__main__':
