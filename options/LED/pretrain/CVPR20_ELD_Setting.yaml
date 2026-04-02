@@ -6,7 +6,7 @@ base:
 - options/base/pretrain/CVPR20_ELD.yaml                   # train
 - options/base/val_and_logger.yaml                        # val + logger
 
-name: t_official_LED_Pretrain_CVPR20_ELD_Setting
+name: official_LED_Pretrain_CVPR20_ELD_Setting_crop128_512
 model_type: RAWImageDenoisingModel
 scale: 1
 num_gpu: 1

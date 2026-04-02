@@ -2,14 +2,14 @@
 # 目标: 参数量约150k，输入100x100
 
 base:
-- options/base/dataset/pretrain/SID_raw_gt.yaml           # 训练数据集配置
-- options/base/dataset/test/SID_SonyA7S2_val_split.yaml   # 验证数据集配置
-- options/base/network_g/repnr_unet_tiny_16.yaml             # 网络配置 (新创建的轻量化网络)
-- options/base/noise_g/noise_g_virtual.yaml               # 虚拟噪声生成器配置
-- options/base/pretrain/CVPR20_ELD.yaml                   # 训练策略
-- options/base/val_and_logger.yaml                        # 验证和日志配置
+- options/base/dataset/pretrain/SID_raw_gt_tiny.yaml     # 训练数据集配置 (针对小模型优化)
+- options/base/dataset/test/SID_SonyA7S2_val_split.yaml  # 验证数据集配置
+- options/base/network_g/repnr_unet_tiny_16.yaml           # repnr_unet_tiny_16网络配置
+- options/base/noise_g/noise_g_virtual.yaml              # 虚拟噪声生成器配置
+- options/base/pretrain/tiny_denoise_net.yaml            # 训练策略 (针对小模型优化)
+- options/base/val_and_logger_tiny.yaml                  # 验证和日志配置 (针对小模型优化)
 
-name: Tiny_LED_Pretrain_16_200k_100-300_crop128
+name: t_Tiny_LED_Pretrain_16_200k_100-300_crop128_norepnr
 model_type: RAWImageDenoisingModel
 scale: 1
 num_gpu: 1

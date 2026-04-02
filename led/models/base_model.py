@@ -10,6 +10,91 @@ from led.utils import get_root_logger
 from led.utils.dist_util import master_only
 
 
+def _format_number(num):
+    """格式化大数字为可读字符串。"""
+    if num >= 1e9:
+        return f"{num / 1e9:.2f}G"
+    elif num >= 1e6:
+        return f"{num / 1e6:.2f}M"
+    elif num >= 1e3:
+        return f"{num / 1e3:.2f}K"
+    else:
+        return f"{num:.2f}"
+
+
+def calculate_flops(model, input_shape=(1, 4, 256, 256), model_type='Normal'):
+    """计算模型的FLOPs和MACs。
+
+    Args:
+        model: PyTorch模型
+        input_shape: 输入张量形状 (B, C, H, W)
+        model_type: 模型类型 ('Normal' 或 'RepNRBase')
+
+    Returns:
+        dict: 包含FLOPs和MACs信息的字典，计算失败返回None
+    """
+    try:
+        # 尝试导入 fvcore 库 (更准确的 FLOPs 计算)
+        from fvcore.nn import FlopCountAnalysis
+        use_fvcore = True
+    except ImportError:
+        use_fvcore = False
+        try:
+            # 尝试导入 thop 库作为备选
+            from thop import profile, clever_format
+        except ImportError:
+            return None
+
+    try:
+        # 对于 RepNRBase 模型，需要特殊处理
+        from led.archs.repnr_utils import RepNRBase
+        if model_type == 'RepNRBase' and isinstance(model, RepNRBase):
+            if use_fvcore:
+                # 使用 deploy 方法获取融合后的标准 Conv2d 模型
+                model_to_profile = model.deploy()
+            else:
+                model_to_profile = model.repnr_module
+        else:
+            model_to_profile = model
+
+        # 检测模型所在设备，并将输入张量移动到相同设备
+        device = next(model_to_profile.parameters()).device
+        input_tensor = torch.randn(input_shape, device=device)
+
+        # 计算FLOPs
+        model_to_profile.eval()
+        with torch.no_grad():
+            if use_fvcore:
+                flop_counter = FlopCountAnalysis(model_to_profile, input_tensor)
+                flops = flop_counter.total()
+                params = sum(p.numel() for p in model_to_profile.parameters())
+            else:
+                flops, params = profile(model_to_profile, inputs=(input_tensor,), verbose=False)
+
+        # 格式化输出
+        if use_fvcore:
+            flops_formatted = _format_number(flops)
+            macs_formatted = _format_number(flops // 2)
+        else:
+            from thop import clever_format
+            flops_formatted, _ = clever_format([flops, 1], "%.2f")
+            macs_formatted, _ = clever_format([flops // 2, 1], "%.2f")
+
+        macs = flops // 2
+
+        return {
+            'flops': flops,
+            'macs': macs,
+            'flops_str': flops_formatted,
+            'macs_str': macs_formatted,
+            'params': params
+        }
+    except Exception as e:
+        logger = get_root_logger()
+        logger.warning(f'FLOPs 计算失败: {str(e)}')
+        return None
+
+
 class BaseModel():
     """Base model."""
 
@@ -144,35 +229,92 @@ class BaseModel():
         return net
 
     @master_only
-    def print_network(self, net):
+    def print_network(self, net, input_shape=(1, 4, 256, 256)):
         """Print the str and parameter number of a network.
 
         Args:
-            net (nn.Module)
+            net (nn.Module): 网络模型
+            input_shape (tuple): 输入张量形状 (B, C, H, W)，用于计算FLOPs
         """
+        from led.archs.repnr_utils import RepNRBase
+
         if isinstance(net, (DataParallel, DistributedDataParallel)):
             net_cls_str = f'{net.__class__.__name__} - {net.module.__class__.__name__}'
         else:
             net_cls_str = f'{net.__class__.__name__}'
 
         net = self.get_bare_model(net)
-        net_str = str(net)
-
-        # 统计参数量
-        total_params = sum(p.numel() for p in net.parameters())
-        trainable_params = sum(p.numel() for p in net.parameters() if p.requires_grad)
-        frozen_params = total_params - trainable_params
-
-        # 计算模型大小 (MB), 假设 float32
-        model_size_mb = total_params * 4 / (1024 * 1024)
-
         logger = get_root_logger()
-        logger.info(f'Network: {net_cls_str}')
-        logger.info(f'  Total parameters: {total_params:,d}')
-        logger.info(f'  Trainable parameters: {trainable_params:,d}')
-        logger.info(f'  Frozen parameters: {frozen_params:,d}')
-        logger.info(f'  Model size: {model_size_mb:.2f} MB (float32)')
-        logger.info(net_str)
+
+        # 分隔线
+        separator = '=' * 60
+        logger.info(f'\n{separator}')
+        logger.info(f'{net_cls_str} 参数统计:')
+        logger.info(separator)
+
+        # 检查是否为 RepNRBase 模型
+        if isinstance(net, RepNRBase):
+            # RepNRBase 包含 base_module 和 repnr_module
+            base_params = sum(p.numel() for p in net.base_module.parameters())
+            repnr_params = sum(p.numel() for p in net.repnr_module.parameters())
+
+            # 实际保存的参数量（只有 repnr_module）
+            saved_params = repnr_params
+            saved_size_mb = saved_params * 4 / (1024 * 1024)
+
+            # 内存中的总参数量
+            total_params = base_params + repnr_params
+
+            logger.info(f'  模型类型: RepNRBase (包含 base_module + repnr_module)')
+            logger.info(f'  ─────────────────────────────────────────')
+            logger.info(f'  base_module 参数量:   {base_params:,d} (冻结，用于deploy)')
+            logger.info(f'  repnr_module 参数量:  {repnr_params:,d} (实际保存的权重)')
+            logger.info(f'  ─────────────────────────────────────────')
+            logger.info(f'  内存中总参数量:       {total_params:,d}')
+            logger.info(f'  实际保存的参数量:     {saved_params:,d}')
+            logger.info(f'  权重文件大小:         {saved_size_mb:.2f} MB (float32)')
+
+            # 计算 FLOPs
+            flops_info = calculate_flops(net, input_shape, model_type='RepNRBase')
+            if flops_info:
+                logger.info(f'  ─────────────────────────────────────────')
+                logger.info(f'  FLOPs:                {flops_info["flops_str"]}')
+                logger.info(f'  MACs:                 {flops_info["macs_str"]}')
+
+            logger.info(separator)
+            logger.info(f'  注: RepNRBase 在内存中保存了两份模型参数，')
+            logger.info(f'      但权重文件只保存 repnr_module 的参数。')
+            logger.info(f'{separator}')
+        else:
+            # 普通模型
+            total_params = sum(p.numel() for p in net.parameters())
+            trainable_params = sum(p.numel() for p in net.parameters() if p.requires_grad)
+            frozen_params = total_params - trainable_params
+
+            # 计算模型大小 (假设float32，每个参数4字节)
+            model_size_bytes = total_params * 4
+            model_size_kb = model_size_bytes / 1024
+            model_size_mb = model_size_kb / 1024
+
+            # 根据大小选择合适的单位
+            if model_size_mb >= 1:
+                size_str = f'{model_size_mb:.2f} MB'
+            else:
+                size_str = f'{model_size_kb:.2f} KB'
+
+            logger.info(f'  总参数量:       {total_params:,d}')
+            logger.info(f'  可训练参数:     {trainable_params:,d}')
+            logger.info(f'  冻结参数:       {frozen_params:,d}')
+            logger.info(f'  模型大小:       {size_str} (float32)')
+
+            # 计算 FLOPs
+            flops_info = calculate_flops(net, input_shape, model_type='Normal')
+            if flops_info:
+                logger.info(f'  ─────────────────────────────────────────')
+                logger.info(f'  FLOPs:          {flops_info["flops_str"]}')
+                logger.info(f'  MACs:           {flops_info["macs_str"]}')
+
+            logger.info(separator)
 
     def _set_lr(self, lr_groups_l):
         """Set learning rate for warm-up.

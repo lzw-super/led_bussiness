@@ -1,0 +1,10 @@
+# TinyDenoiseNet 网络配置
+# 轻量级去噪网络 (参数量 ~195k, FLOPs ~173M)
+
+network_g:
+  type: TinyDenoiseNet
+  img_channel: 4         # RAW图像RGGB通道
+  width: 12              # 初始通道宽度
+  middle_blk_num: 1      # 中间块数量
+  enc_blk_nums: [1, 1, 1]  # 各编码器层的NAFBlock数量
+  dec_blk_nums: [1, 1, 1]  # 各解码器层的NAFBlock数量

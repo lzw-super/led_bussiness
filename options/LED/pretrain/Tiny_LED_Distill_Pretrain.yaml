@@ -1,0 +1,96 @@
+# 知识蒸馏预训练配置
+# 使用大模型(30M参数)指导小模型(200k参数)训练
+
+base:
+- options/base/dataset/pretrain/SID_raw_gt.yaml           # 训练数据集
+- options/base/dataset/test/SID_SonyA7S2_val_split.yaml   # 验证数据集
+- options/base/noise_g/noise_g_virtual.yaml               # 噪声生成器
+- options/base/val_and_logger.yaml                        # 验证和日志
+
+name: Tiny_LED_Distill_Pretrain_200k_crop128_37
+model_type: DistillationModel
+scale: 1
+num_gpu: 1
+manual_seed: 2022
+
+# 学生模型配置 (小模型, 需要训练)
+repnr_opt:
+  dont_convert_module:
+    - 'conv_out'
+  branch_num: 5
+  align_opts:
+    init_weight: 1.0
+    init_bias: 0.0
+
+network_g:
+  type: UNetArch_tiny
+  inchannels: 4
+  outchannels: 4
+  channels: 16
+
+# 教师模型配置 (大模型, 冻结权重)
+teacher:
+  pretrain_network_g: experiments/official_LED_Pretrain_CVPR20_ELD_Setting_crop128/models/net_g_latest.pth
+  param_key_g: params
+  repnr_opt:
+    dont_convert_module:
+      - 'conv10_1'
+    branch_num: 5
+    align_opts:
+      init_weight: 1.0
+      init_bias: 0.0
+  network_g:
+    type: UNetArch
+    inchannels: 4
+    outchannels: 4
+    channels: 32
+
+path:
+  pretrain_network_g: ~  # 学生模型从头训练
+  predefined_noise_g: /home/shared_files/model_weights/led/VirtualNoisyPairGenerator_ELD_ptrqc_5VirtualCameras.pth
+  strict_load_g: true
+  resume_state: ~
+  CRF: datasets/EMoR
+
+# 数据集配置
+datasets:
+  train:
+    num_worker_per_gpu: 8
+    batch_size_per_gpu: 1
+    dataset_enlarge_ratio: 1
+    prefetch_mode: ~
+
+# 训练配置
+train:
+  optim_g:
+    type: Adam
+    lr: !!float 1e-4
+    weight_decay: 0
+    betas: [0.9, 0.999]
+
+  scheduler:
+    type: HandieLR
+    milestones: [128800, 231840]
+    lrs: [5.0e-5, 1.0e-5]
+
+  total_iter: 257600
+  warmup_iter: -1
+
+  # 损失权重
+  alpha: 0.3   # 硬标签损失权重 (学生 vs GT)
+  beta: 0.7    # 软标签损失权重 (学生 vs 教师)
+
+  # 硬标签损失 (学生输出 vs GT)
+  pixel_opt:
+    type: L1Loss
+    loss_weight: 1.0
+    reduction: mean
+
+  # 软标签损失 (学生输出 vs 教师输出) - 蒸馏损失
+  distill_opt:
+    type: DistillationL1Loss
+    loss_weight: 1.0
+    reduction: mean
+
+val:
+  illumination_correct: true

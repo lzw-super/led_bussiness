@@ -76,7 +76,7 @@
             "console": "integratedTerminal",
             "cwd": "${workspaceFolder}",
             "args": [
-                "-opt", "options/LED/pretrain/Tiny_LED_Pretrain.yaml"
+                "-opt", "options/LED/pretrain/Tiny_LED_Pretrain.yaml",
                 // pretrian ：  options/LED/pretrain/CVPR20_ELD_Setting_mine.yaml options/LED/pretrain/CVPR20_ELD_Setting.yaml options/LED/pretrain/CVPR20_ELD_Setting.yaml
             ],
             "justMyCode": true

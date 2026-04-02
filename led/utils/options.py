@@ -158,10 +158,12 @@ def parse_options(root_path, is_train=True):
         opt['manual_seed'] = seed
     set_random_seed(seed + opt['rank'])
 
-    # force to update yml options
+    # 先合并 base 配置，再执行 force_yml（支持修改 base 配置中的参数）
+    opt = _merge_from_base(opt, args.opt)
+
+    # force to update yml options (支持修改 base 配置继承来的参数)
     if args.force_yml is not None:
         for entry in args.force_yml:
-            # now do not support creating new keys
             keys, value = entry.split('=')
             keys, value = keys.strip(), value.strip()
             value = _postprocess_yml_value(value)
@@ -172,10 +174,9 @@ def parse_options(root_path, is_train=True):
                 else:
                     eval_str += f'["{key}"]'
             eval_str += '=value'
-            # using exec function
             exec(eval_str)
-
-    opt = _merge_from_base(opt, args.opt)
+            # 调试输出：确认 force_yml 执行
+            print(f'[force_yml] {keys} = {value}')
 
     opt['auto_resume'] = args.auto_resume
     opt['is_train'] = is_train

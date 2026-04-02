@@ -71,7 +71,7 @@ class UNetArch_tiny(nn.Module):
     - 解码器: 3层上采样，每层2个DWS卷积
     - 输出层: 1x1普通卷积 (不转换RepNR)
     """
-    def __init__(self, inchannels=4, outchannels=4, channels=32) -> None:
+    def __init__(self, inchannels=4, outchannels=4, channels=16) -> None:
         """
         Args:
             inchannels: 输入通道数 (默认4，对应RAW图RGGB)
@@ -98,7 +98,7 @@ class UNetArch_tiny(nn.Module):
 
         # ==================== 瓶颈层 (Bottleneck) ====================
         self.bottleneck = DepthwiseSeparableConv(channels * 4, channels * 4, kernel_size=3, stride=1, padding=1)
-        self.bottleneck_sub = DepthwiseSeparableConv(channels * 4, channels * 4, kernel_size=3, stride=1, padding=1)
+        self.bottleneck_sub = DepthwiseSeparableConv(channels * 4, channels * 4, kernel_size=3, stride=1, padding=1) #16通道添加则200k
 
         # ==================== 解码器 (Decoder) ====================
         # 上采样层3: channels*4 → channels*2

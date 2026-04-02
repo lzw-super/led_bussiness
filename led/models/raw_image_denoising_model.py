@@ -23,6 +23,14 @@ class RAWImageDenoisingModel(RAWBaseModel):
     def __init__(self, opt):
         super(RAWImageDenoisingModel, self).__init__(opt)
 
+        # 获取输入尺寸用于 FLOPs 计算
+        # crop_size = opt['datasets']['train'].get('crop_size', 256) if 'datasets' in opt else 256
+        crop_size = 128
+        if isinstance(crop_size, int):
+            input_shape = (1, 4, crop_size, crop_size)
+        else:
+            input_shape = (1, 4, crop_size[0], crop_size[1])
+
         # define network
         self.net_g = build_network(opt['network_g'])
         repnr_opt = self.opt.get('repnr_opt', None)
@@ -33,7 +41,7 @@ class RAWImageDenoisingModel(RAWBaseModel):
             self.net_g = build_repnr_arch_from_base(self.net_g, **repnr_opt)
             self.net_g.pretrain()
         self.net_g = self.model_to_device(self.net_g)
-        self.print_network(self.net_g)  # 打印网络结构 可注销
+        self.print_network(self.net_g, input_shape)  # 打印网络结构，包含 FLOPs 信息
 
         if 'noise_g' in opt:
             self.noise_g = self.build_noise_g(opt['noise_g'])

@@ -2,7 +2,7 @@ datasets:
   train:
     name: RAWGT
     type: RAWGTDataset
-    dataroot: datasets/ICCV23-LED/Sony_train_long_patches
+    dataroot: datasets/ICCV23-LED/Sony_train_long_patches_128_512
     postfix: npz
 
     zero_clip: false
@@ -11,5 +11,5 @@ datasets:
 
     use_hflip: true
     use_rot: true
-    crop_size: 128  #默认原始图像大小保持不变，设置则训练时随机裁剪，验证时中心裁剪
+    crop_size: ~  #默认原始图像大小保持不变，设置则训练时随机裁剪，验证时中心裁剪
     load_in_mem: false

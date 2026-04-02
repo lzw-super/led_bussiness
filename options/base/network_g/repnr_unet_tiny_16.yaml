@@ -8,6 +8,8 @@ repnr_opt:
   align_opts:
     init_weight: 1.0
     init_bias: 0.0
+  convert_pointwise: false   # 不转换 1x1 卷积
+  convert_depthwise: false   # 不转换深度卷积
 
 # 网络结构配置
 network_g:

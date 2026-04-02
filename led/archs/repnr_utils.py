@@ -11,13 +11,56 @@ def zero_init_(x, a=None):
     x.zero_()
 
 def build_repnr_arch_from_base(base_arch, **repnr_kwargs):
+    """
+    将基础架构中的 Conv2d 转换为 RepNRConv2d
+
+    Args:
+        base_arch: 基础网络架构
+        **repnr_kwargs: RepNR 配置参数，包括:
+            - dont_convert_module: list, 不转换的模块名称列表
+            - convert_pointwise: bool, 是否转换 1x1 卷积 (默认 True)
+            - convert_depthwise: bool, 是否转换深度卷积 (groups>1, 默认 True)
+
+    Returns:
+        RepNRBase: 包含 base_module 和 repnr_module 的包装器
+    """
     base_arch = deepcopy(base_arch)
-    dont_convert_module = [] if 'dont_convert_module' not in repnr_kwargs \
-                             else repnr_kwargs.pop('dont_convert_module')
+
+    # 获取转换控制参数
+    dont_convert_module = repnr_kwargs.pop('dont_convert_module', [])
+    convert_pointwise = repnr_kwargs.pop('convert_pointwise', True)  # 是否转换 1x1 卷积
+    convert_depthwise = repnr_kwargs.pop('convert_depthwise', True)  # 是否转换深度卷积 (groups>1)
+
+    def should_convert_conv(conv2d: nn.Conv2d) -> bool:
+        """
+        判断是否应该将该 Conv2d 转换为 RepNRConv2d
+
+        深度可分离卷积包含:
+        - 逐点卷积 (pointwise): kernel_size=1, groups=1
+        - 深度卷积 (depthwise): groups > 1 (通常 groups=in_channels)
+        """
+        k_h, k_w = conv2d.kernel_size
+        groups = conv2d.groups
+
+        # 深度卷积 (groups > 1)
+        if groups > 1:
+            return convert_depthwise
+
+        # 逐点卷积 (1x1 卷积)
+        if k_h == 1 and k_w == 1:
+            return convert_pointwise
+
+        # 普通卷积 (非 1x1 且 groups=1)，默认转换
+        return True
 
     def recursive_converter(base_arch, **repnr_kwargs):
         if isinstance(base_arch, nn.Conv2d):
-            return RepNRConv2d(base_arch, **repnr_kwargs)
+            # 检查是否应该转换该卷积
+            if should_convert_conv(base_arch):
+                return RepNRConv2d(base_arch, **repnr_kwargs)
+            else:
+                # 不转换，直接复制原卷积
+                return deepcopy(base_arch)
 
         repnr_arch = deepcopy(base_arch)
         for n, c in base_arch.named_children():
