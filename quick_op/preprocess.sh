@@ -25,7 +25,7 @@ SCRIPT=scripts/data_preparation/extract_bayer_subimages_with_metadata.py
 DATA_PATH=/home/shared_files/datasets/led/Sony/Sony/long/
 # 切块大小 (pack后的尺寸，原图的一半)
 # 例如：crop-size=128 表示输出128x128的patch
-CROP_SIZE=128
+CROP_SIZE=80
 
 # 切块步长 (step < crop_size 产生重叠patch，增加样本数量)
 # step=64 表示50%重叠，样本数量翻倍

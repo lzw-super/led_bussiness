@@ -1,15 +1,16 @@
-# 超轻量化LED预训练配置
-# 目标: 参数量约150k，输入100x100
+# 小模型高噪声对比实验配置
+# 目标: 验证小模型(~150k参数)在高噪声环境下的去噪效果
+# 与大模型配置对比: 网络更小、batch更大、学习率更低
 
 base:
 - options/base/dataset/pretrain/SID_raw_gt.yaml           # 训练数据集配置
 - options/base/dataset/test/SID_SonyA7S2_val_split.yaml   # 验证数据集配置
-- options/base/network_g/repnr_unet_tiny_16.yaml             # 网络配置 (新创建的轻量化网络)
-- options/base/noise_g/noise_g_virtual_extreme_lowlight.yaml               # 虚拟噪声生成器配置
-- options/base/pretrain/extreme_lowlight.yaml            # 极低光照训练策略
+- options/base/network_g/repnr_unet_tiny_16.yaml          # 网络配置 (channels=16, ~150k参数)
+- options/base/noise_g/noise_g_virtual_high_noise.yaml    # 高噪声配置 (K: [10, 100])
+- options/base/pretrain/tiny_high_noise.yaml              # 小模型训练策略
 - options/base/val_and_logger.yaml                        # 验证和日志配置
 
-name: low_Tiny_LED_Pretrain_16_200k_100-300_crop128_512
+name: high_noise_Tiny_LED_Pretrain_16_150k_100-300_crop128_512
 model_type: RAWImageDenoisingModel
 scale: 1
 num_gpu: 1

@@ -23,7 +23,7 @@ PYTHON=/home/lizhengwu/miniconda3/envs/LED-ICCV23/bin/python
 #   - Tiny_LED_Distill_Pretrain.yaml (知识蒸馏版本)
 #   - CVPR20_ELD_Setting.yaml      (标准模型，30M参数)
 
-CONFIG=options/LED/pretrain/Tiny_LED_Pretrain.yaml
+CONFIG=options/LED/pretrain/Tiny_LED_Pretrain_mix.yaml
 # options/LED/pretrain/TinyDenoiseNet_Pretrain.yaml
 # CONFIG=options/LED/pretrain/CVPR20_ELD_Setting.yaml
 # ============================================================
@@ -44,8 +44,8 @@ echo "配置文件: $CONFIG"
 echo "=============================================="
 # force_name="low_Tiny_LED_Pretrain_16_200k_100-300_crop128_192"
 # force_dataroot="/home/lizhengwu/desktop/LED/datasets/ICCV23-LED/Sony_train_long_patches_128_192"
-force_name="lite_norepnr_Tiny_LED_Pretrain_16_200k_100-300_crop128_512"
-force_dataroot="/home/lizhengwu/desktop/LED/datasets/ICCV23-LED/Sony_train_long_patches_128_512"
+force_name="mix_norepnr_Tiny_LED_Pretrain_16_200k_100-300_crop80_512"
+force_dataroot="/home/lizhengwu/desktop/LED/datasets/ICCV23-LED/Sony_train_long_patches_80_512"
 # force_train_iter=10000  # train:total_iter=$force_train_iter
 # 获取配置文件中的实验名称
 EXP_NAME=$(grep "^name:" $CONFIG | awk '{print $2}')

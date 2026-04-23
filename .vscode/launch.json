@@ -9,10 +9,10 @@
             "console": "integratedTerminal",
             "cwd": "${workspaceFolder}",
             "args": [
-                "-p", "/home/lizhengwu/desktop/LED/experiments/Tiny_LED_Pretrain_16/models/net_g_latest.pth",
+                "-p", "/home/lizhengwu/desktop/LED/experiments/official_LED_Pretrain_CVPR20_ELD_Setting/models/net_g_latest.pth",
                 "--data_path", "/home/shared_files/datasets/led/test_raw/mydata/",
-                "--save_path", "./results/mydata_vary_dws_16/",
-                "-opt", "options/base/network_g/repnr_unet_tiny_16.yaml",
+                "--save_path", "./results/test/",
+                "-opt", "options/base/network_g/repnr_unet.yaml",
                 "--ratio", "30",
                 "--bps", "16",
                 "--led",

@@ -1,0 +1,26 @@
+# 超轻量化LED预训练配置
+# 目标: 参数量约170k，输入80x80x8，输出80x80x4
+
+base:
+- options/base/dataset/pretrain/SID_raw_gt_tiny.yaml     # 训练数据集配置 (针对小模型优化)
+- options/base/dataset/test/SID_SonyA7S2_val_split.yaml  # 验证数据集配置
+- options/base/network_g/repnr_unet_tiny_mix.yaml           # repnr_unet_tiny_mix网络配置
+- options/base/noise_g/noise_g_virtual.yaml              # 虚拟噪声生成器配置
+- options/base/pretrain/tiny_denoise_net.yaml            # 训练策略 (针对小模型优化)
+- options/base/val_and_logger_tiny.yaml                  # 验证和日志配置 (针对小模型优化)
+
+name: mix_norepnr_Tiny_LED_Pretrain_16_200k_100-300_crop80_512
+model_type: RAWImageDenoisingModel
+scale: 1
+num_gpu: 1
+manual_seed: 2022
+
+path:
+  pretrain_network_g: ~
+  predefined_noise_g: /home/shared_files/model_weights/led/VirtualNoisyPairGenerator_ELD_ptrqc_5VirtualCameras.pth
+  strict_load_g: true
+  resume_state: ~
+  CRF: datasets/EMoR
+
+val:
+  illumination_correct: true

@@ -1,0 +1,19 @@
+# 超轻量化UNet网络配置 (UNetArch_tiny)
+# 目标参数量: ~150k
+
+repnr_opt:
+  dont_convert_module:
+    - 'conv_out'  # 输出层不转换RepNR
+  branch_num: 5   # 5个虚拟相机分支
+  align_opts:
+    init_weight: 1.0
+    init_bias: 0.0
+  convert_pointwise: false   # 不转换 1x1 卷积
+  convert_depthwise: false   # 不转换深度卷积
+
+# 网络结构配置
+network_g:
+  type: UNetArch_tiny_mix
+  inchannels: 8    # RAW图像RGGB通道
+  outchannels: 4   # 输出通道
+  channels: 32     # 基础通道数
