@@ -1,0 +1,29 @@
+# Mix训练策略模型的验证和日志配置
+# 针对 UNetArch_tiny_mix (~178k参数) 的配置
+
+# 验证设置
+val:
+  val_freq: !!float 1250       # 每1250次迭代验证一次 (约每2.5%的训练进度)
+    # 总迭代50000，保持类似验证密度
+  save_img: false
+  suffix: ~
+  calculate_metric_in_batch: true
+  illumination_correct: false
+  metric_in_srgb: false
+
+  metrics:
+    psnr:
+      type: calculate_psnr
+      crop_border: 2
+      test_y_channel: false
+    ssim:
+      type: calculate_ssim
+      crop_border: 2
+      test_y_channel: false
+
+# 日志设置
+logger:
+  print_freq: 250              # 每250次迭代打印一次日志
+  save_checkpoint_freq: !!float 2500  # 每2500次迭代保存checkpoint (约每5%进度)
+  use_tb_logger: true
+  wandb: ~

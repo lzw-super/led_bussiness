@@ -1,16 +1,17 @@
-# 超轻量化LED预训练配置
-# 目标: 参数量约170k，输入80x80x8，输出80x80x4
+# Mix训练策略超轻量化LED预训练配置
+# 目标: 参数量约178k，输入80x80x8(两次噪声拼接)，输出80x80x4
 
 base:
-- options/base/dataset/pretrain/SID_raw_gt_tiny.yaml     # 训练数据集配置 (针对小模型优化)
+- options/base/dataset/pretrain/SID_raw_gt_mix.yaml     # 训练数据集配置 (针对mix模型)
 - options/base/dataset/test/SID_SonyA7S2_val_split.yaml  # 验证数据集配置
-- options/base/network_g/repnr_unet_tiny_mix.yaml           # repnr_unet_tiny_mix网络配置
+- options/base/network_g/repnr_unet_tiny_mix.yaml              # UNetArch_tiny_mix网络配置(不使用RepNR)
 - options/base/noise_g/noise_g_virtual.yaml              # 虚拟噪声生成器配置
-- options/base/pretrain/tiny_denoise_net.yaml            # 训练策略 (针对小模型优化)
-- options/base/val_and_logger_tiny.yaml                  # 验证和日志配置 (针对小模型优化)
+- options/base/pretrain/tiny_mix.yaml                    # 训练策略 (针对mix模型优化)
+- options/base/val_and_logger_mix.yaml                  # 验证和日志配置 (针对mix模型优化)
 
-name: mix_norepnr_Tiny_LED_Pretrain_16_200k_100-300_crop80_512
-model_type: RAWImageDenoisingModel
+name: Tiny_LED_Pretrain_Mix_80_30k
+model_type: RAWImageDenoisingModelMix  # 使用Mix训练策略的模型
+mix_train: true                         # 启用Mix训练策略
 scale: 1
 num_gpu: 1
 manual_seed: 2022
@@ -23,4 +24,4 @@ path:
   CRF: datasets/EMoR
 
 val:
-  illumination_correct: true
+  illumination_correct: false

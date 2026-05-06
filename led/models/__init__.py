@@ -14,6 +14,12 @@ model_filenames = [osp.splitext(osp.basename(v))[0] for v in scandir(model_folde
 # import all the model modules
 _model_modules = [importlib.import_module(f'led.models.{file_name}') for file_name in model_filenames]
 
+# 手动导入新创建的Mix模型（解决文件系统缓存问题）
+try:
+    import led.models.raw_image_denoising_model_mix
+except ImportError as e:
+    pass  # 如果导入失败，忽略（文件可能已经通过自动扫描导入）
+
 
 def build_model(opt):
     """Build model from options.

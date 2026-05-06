@@ -1,0 +1,21 @@
+# Mix训练策略数据集配置
+# 针对 UNetArch_tiny_mix，输入分辨率 80x80，输入8通道，输出4通道
+
+datasets:
+  train:
+    name: RAWGT_Tiny_Mix
+    type: RAWGTDataset
+    dataroot: datasets/ICCV23-LED/Sony_train_long_patches_80_512
+      # 使用80x80 patches数据集
+    postfix: npz
+
+    zero_clip: false
+    ratio_range: [100, 300]    # 曝光比范围
+    use_patches: false
+
+    # 数据增强
+    use_hflip: true            # 水平翻转
+    use_rot: true              # 旋转
+
+    crop_size: ~               # 不裁剪，保持原始80x80大小
+    load_in_mem: false         # 不预加载到内存

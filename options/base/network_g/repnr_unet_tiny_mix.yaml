@@ -13,7 +13,7 @@ repnr_opt:
 
 # 网络结构配置
 network_g:
-  type: UNetArch_tiny_mix
+  type: UNetArch_tiny_30k
   inchannels: 8    # RAW图像RGGB通道
   outchannels: 4   # 输出通道
-  channels: 32     # 基础通道数
+  channels: 14     # 基础通道数
