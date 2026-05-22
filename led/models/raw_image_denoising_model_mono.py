@@ -84,8 +84,13 @@ class RAWImageDenoisingModelMono(RAWImageDenoisingModel):
                 gt_4ch = pack_raw_bayer_torch(self.gt, self.raw_pattern)
                 lq_4ch = pack_raw_bayer_torch(self.lq, self.raw_pattern)
                 scale = self.white_level - self.black_level
+                # (im - bl) / scale 归一化到 [0,1]
                 gt_4ch = (gt_4ch - self.black_level) / scale
                 lq_4ch = (lq_4ch - self.black_level) / scale
+                # lq 按曝光比拉亮到 GT 同水平（等价于 PairedRAWDataset 末尾的 lq*ratio clip）
+                ratio_view = self.ratio.view(-1, 1, 1, 1).float()
+                lq_4ch = torch.clamp(lq_4ch * ratio_view, 0.0, 1.0)
+                gt_4ch = torch.clamp(gt_4ch, 0.0, 1.0)
                 self.gt = unpack_raw_bayer_torch(gt_4ch, self.raw_pattern)
                 self.lq = unpack_raw_bayer_torch(lq_4ch, self.raw_pattern)
 

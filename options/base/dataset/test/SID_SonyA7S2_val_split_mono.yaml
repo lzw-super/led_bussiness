@@ -1,19 +1,37 @@
-# 单通道 Bayer mosaic 验证集配置
-# 使用全图 npy（由 bayer_mono_to_npy.py 生成）
+# 单通道 Bayer mosaic 验证集（short/long 通过 txt 配对）
+# 复用原 4ch 训练用的 valid_*.txt
+# 数据路径: Sony_npy_mono （由 quick_op/preprocess_mono.sh 生成）
 
 datasets:
-  val:
-    name: RAWGT_Mono_Val
-    type: RAWGTMonoDataset
-    dataroot: /home/shared_files/datasets/led/Sony/Sony_npy_mono/short
+  val_100:
+    name: SIDSonyA7S2Mono_Paired100
+    type: PairedRAWMonoDataset
+    dataroot: /home/shared_files/datasets/led/Sony/Sony_npy_mono
     postfix: npz
-
+    which_meta: gt
+    data_pair_list: datasets/txtfiles/SID/SonyA7S2/valid_100.txt
     zero_clip: false
-    ratio_range: [100, 300]
-    use_patches: false
+    crop_size: ~
+    load_in_mem: false
 
-    use_hflip: false
-    use_rot: false
+  val_250:
+    name: SIDSonyA7S2Mono_Paired250
+    type: PairedRAWMonoDataset
+    dataroot: /home/shared_files/datasets/led/Sony/Sony_npy_mono
+    postfix: npz
+    which_meta: gt
+    data_pair_list: datasets/txtfiles/SID/SonyA7S2/valid_250.txt
+    zero_clip: false
+    crop_size: ~
+    load_in_mem: false
 
-    crop_size: ~            # 验证时使用全图
+  val_300:
+    name: SIDSonyA7S2Mono_Paired300
+    type: PairedRAWMonoDataset
+    dataroot: /home/shared_files/datasets/led/Sony/Sony_npy_mono
+    postfix: npz
+    which_meta: gt
+    data_pair_list: datasets/txtfiles/SID/SonyA7S2/valid_300.txt
+    zero_clip: false
+    crop_size: ~
     load_in_mem: false
