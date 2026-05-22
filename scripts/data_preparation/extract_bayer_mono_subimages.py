@@ -38,6 +38,11 @@ def main():
                         help='Minimum threshold size for residual patch.')
     parser.add_argument('--n-thread', default=4, type=int,
                         help='Thread num for processing.')
+    parser.add_argument('--pair-list', default='', type=str,
+                        help='Optional txt file (e.g. train.txt) listing valid GT '
+                             'long-exposure files (`./long/xxx.ARW` per row, 2nd column). '
+                             'When provided, only basenames in this list are processed. '
+                             'Prevents validation-scene leakage into training patches.')
     args = parser.parse_args()
 
     opt = {
@@ -48,6 +53,7 @@ def main():
         'step': args.step,
         'thresh_size': args.thresh_size,
         'suffix': args.suffix if args.suffix.startswith('.') else '.' + args.suffix,
+        'pair_list': args.pair_list,
     }
     extract_subimages(opt)
 
@@ -135,7 +141,23 @@ def extract_subimages(opt):
         print(f'mkdir {save_folder} ...')
 
     img_list = list(sorted(glob(f'{opt["input_folder"]}/*{opt["suffix"]}')))
-    print(f'Found {len(img_list)} images')
+    print(f'Found {len(img_list)} images in {opt["input_folder"]}')
+
+    # 如果指定了 pair-list（如 train.txt），只保留其中列出的 GT 文件
+    # 防止验证场景 GT 进入训练 patch 导致数据泄漏
+    pair_list_path = opt.get('pair_list', '')
+    if pair_list_path:
+        with open(pair_list_path, 'r') as f:
+            allowed_basenames = set()
+            for line in f:
+                parts = line.strip().split(' ')
+                if len(parts) >= 2:
+                    # 第 2 列是 GT 路径，形如 ./long/00166_00_30s.ARW
+                    allowed_basenames.add(osp.basename(parts[1]))
+        before = len(img_list)
+        img_list = [p for p in img_list if osp.basename(p) in allowed_basenames]
+        print(f'Filtered by pair-list {pair_list_path}: {before} -> {len(img_list)} '
+              f'(allowed unique GT: {len(allowed_basenames)})')
 
     pbar = tqdm(total=len(img_list), unit='image', desc='Extract')
     pool = Pool(opt['n_thread'])

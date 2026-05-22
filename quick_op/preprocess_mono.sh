@@ -19,6 +19,9 @@ STEP=512
 SUFFIX=.ARW
 N_THREAD=8
 
+# 训练集 GT 列表（防止验证场景泄漏到训练 patch）
+TRAIN_PAIR_LIST=/home/lizhengwu/desktop/LED/datasets/txtfiles/SID/SonyA7S2/train.txt
+
 SAVE_FULL=/home/shared_files/datasets/led/Sony/Sony_npy_mono/
 SAVE_PATCHES=/home/lizhengwu/desktop/LED/datasets/ICCV23-LED/Sony_train_long_patches_mono_${CROP_SIZE}_${STEP}
 
@@ -34,11 +37,12 @@ $PYTHON $SCRIPT_FULL \
     --n-thread $N_THREAD
 
 echo "=============================================="
-echo "开始数据预处理...（训练 patches）"
+echo "开始数据预处理...（训练 patches，按 train.txt 过滤）"
 echo "输入目录: $DATA_PATH_LONG"
 echo "输出目录: $SAVE_PATCHES"
 echo "切块大小: ${CROP_SIZE}x${CROP_SIZE}"
 echo "切块步长: $STEP"
+echo "过滤列表: $TRAIN_PAIR_LIST"
 echo "=============================================="
 $PYTHON $SCRIPT_EXTRACT \
     --data-path $DATA_PATH_LONG \
@@ -46,7 +50,8 @@ $PYTHON $SCRIPT_EXTRACT \
     --suffix $SUFFIX \
     --crop-size $CROP_SIZE \
     --step $STEP \
-    --n-thread $N_THREAD
+    --n-thread $N_THREAD \
+    --pair-list $TRAIN_PAIR_LIST
 
 echo "预处理完成！"
 echo "训练 patches 数量: $(find $SAVE_PATCHES -type f -name '*.npz' | wc -l)"
