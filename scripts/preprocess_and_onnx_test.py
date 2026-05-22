@@ -46,11 +46,15 @@ def read_raw_and_resize(raw_path, target_height, target_width, ratio=1.0):
     Returns:
         dict: 只包含网络输入和必要元数据的字典
 
-    流程：
+    流程（关键修复：先pack再resize，避免破坏Bayer 2x2模式对齐）：
         1. 读取RAW -> 原始尺寸 (H_raw, W_raw)
-        2. resize RAW -> (target_height*2, target_width*2)
-        3. pack -> (4, target_height, target_width)
+        2. pack原始Bayer -> (4, H_raw/2, W_raw/2)  ← 在原始尺寸pack，保证RGGB语义正确
+        3. 对4个通道分别resize -> (4, target_height, target_width)  ← 每通道独立缩放
         4. 归一化 + 增益 -> (1, 4, target_height, target_width)
+
+    注意：之前的错误流程是先对2D Bayer CFA做resize再pack，
+    cv2.resize会破坏Bayer 2x2模式对齐，导致pack出的4个通道RGGB语义错位，
+    最终在demosaic+白平衡时引起物体粉色偏色。
     """
     print(f'读取RAW文件: {raw_path}')
     raw = rawpy.imread(raw_path)
@@ -72,26 +76,20 @@ def read_raw_and_resize(raw_path, target_height, target_width, ratio=1.0):
         white_level = white_level.repeat(4, 0)
     white_level = white_level.reshape(1, 4, 1, 1)
 
-    # 计算resize后的RAW尺寸
-    target_raw_height = target_height * 2  # packed尺寸 * 2
-    target_raw_width = target_width * 2
+    # 关键修复：先在原始尺寸pack，保证Bayer模式RGGB语义正确
+    raw_packed_orig = pack_raw_bayer(raw_vis, raw_pattern)
+    print(f'  原始packed尺寸: {raw_packed_orig.shape}')
 
-    print(f'  resize RAW: {original_shape} -> ({target_raw_height}, {target_raw_width})')
+    # 对4个通道分别resize到目标尺寸（每通道独立缩放，不破坏通道间语义）
+    raw_packed = np.zeros((4, target_height, target_width), dtype=np.uint16)
+    for c in range(4):
+        raw_packed[c] = cv2.resize(
+            raw_packed_orig[c].astype(np.float32),
+            (target_width, target_height),
+            interpolation=cv2.INTER_NEAREST
+        ).astype(np.uint16)
 
-    # resize RAW图像（使用最近邻插值保持像素值）
-    raw_resized = cv2.resize(
-        raw_vis.astype(np.float32),
-        (target_raw_width, target_raw_height),
-        interpolation=cv2.INTER_NEAREST
-    ).astype(np.uint16)
-
-    print(f'  resize后RAW尺寸: {raw_resized.shape}')
-
-    # 打包 Bayer 数据为4通道
-    # pack_raw_bayer 返回 (4, H/2, W/2) = (4, target_height, target_width)
-    raw_packed = pack_raw_bayer(raw_resized, raw_pattern)
-
-    print(f'  packed尺寸: {raw_packed.shape}')
+    print(f'  resize后packed尺寸: {raw_packed.shape}')
 
     # 归一化并应用增益
     # raw_packed: (4, H, W) -> (1, 4, H, W)
@@ -114,28 +112,70 @@ def read_raw_and_resize(raw_path, target_height, target_width, ratio=1.0):
     return result
 
 
-def save_preprocessed_data(data_dict, save_path):
-    """保存预处理数据为npz文件"""
-    print(f'保存预处理数据: {save_path}')
+def save_preprocessed_data(data_dict, save_path, save_dtype='uint8', save_separate_npy=True):
+    """保存预处理数据为npz文件
 
-    np.savez(save_path, **data_dict)
+    Args:
+        data_dict: 预处理数据字典
+        save_path: npz文件保存路径
+        save_dtype: 图像数据保存的dtype，支持 'float32' 或 'uint8'
+            - float32: 保持原始精度
+            - uint8: 转换为uint8节省空间（值范围0-255，加载时需除以255.0还原）
+        save_separate_npy: 是否将图像数据额外单独保存为npy文件
+    """
+    print(f'保存预处理数据: {save_path}')
+    print(f'  保存dtype: {save_dtype}')
+
+    # 构建保存用的数据字典，避免修改原始数据
+    save_dict = {}
+    im_data = data_dict['im']
+
+    if save_dtype == 'uint8':
+        # float32 [0,1] -> uint8 [0,255]
+        im_data = (im_data * 255.0).clip(0, 255).astype(np.uint8)
+
+    save_dict['im'] = im_data
+    save_dict['save_dtype'] = save_dtype  # 记录保存时的dtype，加载时用于判断是否需要还原
+
+    # 复制其余元数据
+    for key in data_dict:
+        if key != 'im':
+            save_dict[key] = data_dict[key]
+
+    np.savez(save_path, **save_dict)
 
     file_size = os.path.getsize(save_path) / (1024 * 1024)
-    print(f'  文件大小: {file_size:.2f} MB')
-    print(f'  包含的键: {list(data_dict.keys())}')
-    print(f'  输入形状: {data_dict["im"].shape}')
+    print(f'  npz文件大小: {file_size:.2f} MB')
+    print(f'  包含的键: {list(save_dict.keys())}')
+    print(f'  输入形状: {im_data.shape}, dtype: {im_data.dtype}')
+
+    # 将图像数据单独保存为npy文件
+    if save_separate_npy:
+        # 从save_path推导npy路径，如 output/preprocessed.npz -> output/preprocessed_im.npy
+        npy_path = save_path.replace('.npz', '_im.npy')
+        np.save(npy_path, im_data)
+        npy_size = os.path.getsize(npy_path) / (1024 * 1024)
+        print(f'  图像数据已单独保存: {npy_path}')
+        print(f'  npy文件大小: {npy_size:.2f} MB')
 
     return save_path
 
 
 def load_preprocessed_data(load_path):
-    """加载预处理数据"""
+    """加载预处理数据，自动将uint8还原为float32"""
     print(f'加载预处理数据: {load_path}')
 
     data = np.load(load_path, allow_pickle=True)
 
     print(f'  包含的键: {list(data.keys())}')
-    print(f'  输入形状: {data["im"].shape}')
+    print(f'  输入形状: {data["im"].shape}, dtype: {data["im"].dtype}')
+
+    # 如果保存时为uint8，还原为float32 [0,1]
+    if 'save_dtype' in data and str(data['save_dtype']) == 'uint8' and data['im'].dtype == np.uint8:
+        data_dict = dict(data)
+        data_dict['im'] = data['im'].astype(np.float32) / 255.0
+        print(f'  已将uint8还原为float32，范围: [{data_dict["im"].min():.4f}, {data_dict["im"].max():.4f}]')
+        return data_dict
 
     return data
 
@@ -166,6 +206,14 @@ def onnx_inference(onnx_path, input_data):
 def postprocess_resize_output(raw_path, output, target_height, target_width, ratio=1.0, output_bps=16):
     """对resize后的输出进行后处理
 
+    核心修复：不能直接对 depacked 2D Bayer 数据做 cv2.resize，因为非整数倍缩放
+    会破坏 2x2 Bayer 模式的像素对齐，导致 demosaic 时颜色通道错位（粉色偏色）。
+
+    正确做法：对 4 个 packed 通道分别 resize 回原始 RAW 的 packed 尺寸，再 depack。
+    这样每个通道独立缩放，Bayer 交错关系在 depack 时正确恢复。
+
+    参考image_process_sub.py的postprocess逻辑。
+
     Args:
         raw_path: 原始RAW文件路径（用于获取元数据）
         output: 模型输出 (1, 4, target_H, target_W)
@@ -175,7 +223,7 @@ def postprocess_resize_output(raw_path, output, target_height, target_width, rat
         output_bps: 输出位深度
 
     Returns:
-        rgb: RGB图像，尺寸为 (target_H*2, target_W*2, 3)
+        rgb: RGB图像，BGR格式
     """
     print('后处理...')
 
@@ -198,22 +246,36 @@ def postprocess_resize_output(raw_path, output, target_height, target_width, rat
     # 输出格式: (1, 4, H, W) -> (4, H, W)
     output = output[0]
 
-    # 反归一化
+    # 反归一化（与image_process_sub.py的postprocess一致）
     output = output[np.newaxis]  # (1, 4, H, W)
     output = output * (white_level - black_level) + black_level
-    output = output[0]  # (4, H, W)
+    output = output[0]  # (4, target_H, target_W)
 
     print(f'  反归一化后范围: [{output.min():.1f}, {output.max():.1f}]')
 
-    # 解包 Bayer 数据 -> (H*2, W*2) = (target_height*2, target_width*2)
-    output_depacked = depack_raw_bayer(output.astype(np.uint16), raw_pattern)
+    # 关键修复：对4个packed通道分别resize回原始RAW的packed尺寸，再depack
+    # 这样Bayer模式的2x2对齐在depack时正确恢复，避免demosaic偏色
+    output_uint16 = output.astype(np.uint16)
+    original_shape = raw.raw_image_visible.shape
+    original_packed_h = original_shape[0] // 2
+    original_packed_w = original_shape[1] // 2
 
+    output_resized = np.zeros((4, original_packed_h, original_packed_w), dtype=np.uint16)
+    for c in range(4):
+        output_resized[c] = cv2.resize(
+            output_uint16[c],
+            (original_packed_w, original_packed_h),
+            interpolation=cv2.INTER_NEAREST
+        )
+
+    print(f'  packed通道resize: ({target_height}, {target_width}) -> ({original_packed_h}, {original_packed_w})')
+
+    # Depack到原始RAW尺寸 — Bayer模式对齐正确
+    output_depacked = depack_raw_bayer(output_resized, raw_pattern)
     print(f'  解包后尺寸: {output_depacked.shape}')
 
-    # 将处理后的数据写入RAW对象
-    H_out, W_out = output_depacked.shape
-    raw.raw_image_visible[:] = 0  # 清空
-    raw.raw_image_visible[:H_out, :W_out] = output_depacked
+    # 写入RAW对象
+    raw.raw_image_visible[:] = output_depacked
 
     # 后处理（demosaic、白平衡等）
     rgb = raw.postprocess(
@@ -226,15 +288,12 @@ def postprocess_resize_output(raw_path, output, target_height, target_width, rat
     # 转换为BGR
     rgb = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
 
-    # 提取有效区域（resize后的尺寸）
-    rgb_crop = rgb[:H_out, :W_out]
-
     raw.close()
 
-    print(f'  RGB输出尺寸: {rgb_crop.shape}')
-    print(f'  RGB输出范围: [{rgb_crop.min()}, {rgb_crop.max()}]')
+    print(f'  RGB输出尺寸: {rgb.shape}')
+    print(f'  RGB输出范围: [{rgb.min()}, {rgb.max()}]')
 
-    return rgb_crop
+    return rgb
 
 
 def create_visualization(original_rgb, denoised_rgb, filename, ratio, save_path):
@@ -345,6 +404,12 @@ def main():
                         help='对比可视化保存路径')
     parser.add_argument('--output_bps', type=int, default=16, choices=[8, 16],
                         help='输出位深度')
+    parser.add_argument('--save_dtype', type=str, default='uint8', choices=['float32', 'uint8'],
+                        help='图像数据保存的dtype，uint8节省空间，float32保持原始精度')
+    parser.add_argument('--save_separate_npy', action='store_true', default=True,
+                        help='是否将图像数据单独保存为npy文件（默认开启）')
+    parser.add_argument('--no_separate_npy', action='store_true',
+                        help='不将图像数据单独保存为npy文件')
 
     args = parser.parse_args()
 
@@ -368,7 +433,11 @@ def main():
             ratio=args.ratio
         )
 
-        save_preprocessed_data(data_dict, args.save_npy_path)
+        save_preprocessed_data(
+            data_dict, args.save_npy_path,
+            save_dtype=args.save_dtype,
+            save_separate_npy=not args.no_separate_npy
+        )
 
     # 模式2: ONNX推理
     if args.mode in ['inference', 'all']:

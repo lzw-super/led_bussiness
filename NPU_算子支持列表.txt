@@ -1,0 +1,86 @@
+全志 NPU 算子支持列表汇总 (基于文档版本 1.5)
+
+一、通用基础与核心算子 (覆盖 V85X/R853/MR527/T527/AI985 等平台)
+
+1. 基础卷积与全连接 (Basic Operations)
+   - conv1d, conv2d, conv3d
+   - deconvolution (反卷积), deconvolution1d
+   - fc (全连接层)
+   - grouped_conv1d, grouped_conv2d (分组卷积)
+   - depthwise_conv2d (深度可分离卷积，部分在附录框架中体现)
+
+2. 激活函数 (Activation Operations)
+   - abs, acosh, atan, atanh
+   - ceil, clip, cos, elu, erf, exp, floor
+   - gelu, hard_sigmoid, inverse_sigmoid, leaky_relu, linear
+   - log, log_softmax, mish, neg, prelu
+   - relu, reluN, selu, sigmoid, sign, sin
+   - softmax, softplus, softrelu, softsign, sqrt, square
+   - swish, tan, tanh
+
+3. 元素级操作 (Elementwise Operations)
+   - add, addN
+   - divide, floorDiv, logical_not, logical_ops (逻辑运算)
+   - maximum, minimum, mod, multiply
+   - pow, relational_ops (关系运算符), select, subtract
+
+4. 归一化操作 (Normalization Operations)
+   - batch_norm, batchnorm_single
+   - group_norm, instance_norm, layer_norm
+   - l2_normalize, lpNorm, moments
+
+5. 矩阵与重塑操作 (Reshape & Matrix)
+   - argmax, argmin
+   - batch_to_space, concat, depth_to_space
+   - expand_broadcast, pad, permute
+   - reduce (通用归约), reduceL2
+   - reorg, reshape, reverse, reverse_sequence
+   - shufflechannel, slice, space_to_batch, space_to_depth
+   - split, squeeze, stack, strided_slice, unstack
+
+6. 循环神经网络 (RNN Operations)
+   - conv2d_lstm, conv2d_lstm_cell
+   - gru, gruCell
+   - lstm_ovxlib, lstmunit_ovxlib
+   - svdf
+
+7. 池化操作 (Pooling Operations)
+   - avg_pool3d
+   - globalLpPool, global_avg_pool, global_max_pool
+   - lpPool
+   - max_pool3d, maxpoolwithargmax, maxunpool
+   - pool (通用池化), poolwithargmax
+   - roi_pool
+
+8. 杂项与其他 (Miscellaneous)
+   - bucketize, cast, ceil, concatshift
+   - crop_and_resize, cumsum
+   - dataconvert, dropout, embedding_lookup
+   - gather, gather_elements, gather_nd
+   - grid_sample, one_hot, proposal
+   - repeat, resize, resize_1d, resize_3d
+   - scatter_elements, scatter_nd, scatter_nd_update
+   - sequence_mask, signal_frame
+   - tile, upsample, upsampleScale
+   - variable, where, zeros_like
+
+二、特定平台扩展 (MR536/T536/A733/T736 算子补充)
+
+该系列平台支持大部分上述算子，且部分算子的运行模块（如从TPU改为NN引擎）和约束规格有所调整。
+特别包含（或明确列出）：
+   - round (四舍五入)
+   - scatter_nd_update
+   - upsampleScale
+   - (注：该平台列表中未列出部分如 acosh, atanh 等三角函数在部分模式下的支持，具体需参考原表约束)
+
+三、支持的框架算子映射 (附录)
+
+文档附录列出了以下框架的算子支持情况：
+1. TensorFlow (TF) 2.15.0
+2. TensorFlow Lite (TFLite)
+3. Keras (基于 TF 2.15.0)
+4. ONNX 1.14.0
+5. Caffe
+6. Darknet
+
+(注：框架算子列表较长，主要为上述底层算子的API封装，如 tf.nn.conv2d, tf.add, TFLite的CONV_2D 等)

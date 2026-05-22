@@ -21,17 +21,17 @@ PYTHON=/home/lizhengwu/miniconda3/envs/LED-ICCV23/bin/python
 # ============================================================
 # 模型权重路径
 MODEL_PATH=/home/lizhengwu/desktop/LED/experiments/lite_norepnr_Tiny_LED_Pretrain_16_200k_100-300_crop128_512/models/net_g_38000.pth
-
+MODEL_PATH=/home/lizhengwu/desktop/LED/experiments/t_NoSkipDenoiseNetV2_Pretrain_16_40k_100-300_crop128/models/net_g_latest.pth
 # 待处理的RAW图像目录
 DATA_PATH=/home/shared_files/datasets/led/test_raw/mydata/
 
 # 输出目录
 SAVE_PATH=./results/norepnr_mydata_vary_crop128/
-
+SAVE_PATH=./results/noskip_mydata_vary_crop128/
 # 网络架构配置（与训练时保持一致）
 # 可选：repnr_unet.yaml, unet.yaml, nafnet.yaml, restormer.yaml
 NETWORK_OPT=options/base/network_g/repnr_unet_tiny_16.yaml
-
+NETWORK_OPT=/home/lizhengwu/desktop/LED/options/base/network_g/no_skip_denoise_net_v2.yaml
 # 数字增益倍数（提亮图像）
 # 值越大图像越亮，但噪声也越明显
 # 建议范围：50-300

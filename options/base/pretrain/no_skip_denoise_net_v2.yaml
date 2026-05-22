@@ -1,0 +1,37 @@
+# NoSkipDenoiseNetV2 训练策略配置
+# 无跨层连接设计，内存占用低，可以使用更大batch_size
+# 参数量: ~145k
+
+datasets:
+  train:
+    # DataLoader配置
+    num_worker_per_gpu: 8
+    batch_size_per_gpu: 16     # ★ 增大batch_size (无跨层连接内存占用低)
+                                # 相比TinyDenoiseNet的batch_size=8，可以翻倍
+    dataset_enlarge_ratio: 1
+    prefetch_mode: ~
+
+# 训练设置
+train:
+  optim_g:
+    type: Adam
+    lr: !!float 8e-4           # 学习率增大 (batch_size翻倍，lr也翻倍)
+    weight_decay: 0
+    betas: [0.9, 0.999]
+
+  scheduler:
+    type: HandieLR
+    milestones: [15000, 30000] # 学习率衰减点 (37.5%和75%的训练进度)
+    lrs: [4.0e-4, 1.0e-4]      # 衰减后的学习率
+
+  total_iter: 40000            # 总迭代次数 (约145个epoch)
+    # 计算: 2772样本 × 145 epochs / 16 batch ≈ 25000 iter
+    # 设置为40000，确保充分训练
+
+  warmup_iter: 500             # 减少warmup (batch_size大，收敛更稳定)
+
+  # 损失函数
+  pixel_opt:
+    type: L1Loss
+    loss_weight: 1.0
+    reduction: mean

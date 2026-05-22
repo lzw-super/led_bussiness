@@ -1,0 +1,36 @@
+# NoSkipDenoiseNetV2 验证数据集配置
+# 数据集路径已修正为实际位置
+
+datasets:
+  val_100:
+    name: SIDSonyA7S2Paired100
+    type: PairedRAWDataset
+    dataroot: /home/shared_files/datasets/led/Sony/Sony/Sony_npy  # ★ 修正路径
+    postfix: npz
+    which_meta: gt
+    data_pair_list: datasets/txtfiles/SID/SonyA7S2/valid_100.txt
+    zero_clip: false
+    crop_size: ~
+    load_in_mem: false
+
+  val_250:
+    name: SIDSonyA7S2Paired250
+    type: PairedRAWDataset
+    dataroot: /home/shared_files/datasets/led/Sony/Sony/Sony_npy  # ★ 修正路径
+    postfix: npz
+    which_meta: gt
+    data_pair_list: datasets/txtfiles/SID/SonyA7S2/valid_250.txt
+    zero_clip: false
+    crop_size: ~
+    load_in_mem: false
+
+  val_300:
+    name: SIDSonyA7S2Paired300
+    type: PairedRAWDataset
+    dataroot: /home/shared_files/datasets/led/Sony/Sony/Sony_npy  # ★ 修正路径
+    postfix: npz
+    which_meta: gt
+    data_pair_list: datasets/txtfiles/SID/SonyA7S2/valid_300.txt
+    zero_clip: false
+    crop_size: ~
+    load_in_mem: false

@@ -1,0 +1,20 @@
+# NoSkipDenoiseNetV2 训练数据集配置
+# 数据集路径已修正为实际位置
+
+datasets:
+  train:
+    name: RAWGT_Tiny
+    type: RAWGTDataset
+    dataroot: /home/shared_files/datasets/led/Sony/Sony_train_long_patches  # ★ 修正路径
+    postfix: npz
+
+    zero_clip: false
+    ratio_range: [100, 300]    # 曝光比范围
+    use_patches: true
+
+    # 数据增强
+    use_hflip: true            # 水平翻转
+    use_rot: true              # 旋转
+
+    crop_size: ~               # 不裁剪，保持原始128x128大小
+    load_in_mem: false         # 不预加载到内存

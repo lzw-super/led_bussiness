@@ -1,0 +1,27 @@
+# NoSkipDenoiseNetV2 预训练配置
+# 无跨层连接的去噪网络，适合边缘端NPU部署
+# 参数量: ~145k，输入100x100
+
+base:
+- options/base/dataset/pretrain/SID_raw_gt.yaml     # 训练数据集配置 (路径已修正)
+- options/base/dataset/test/SID_SonyA7S2_val_split_shared.yaml  # 验证数据集配置 (路径已修正)
+- options/base/network_g/no_skip_denoise_net_v2.yaml            # NoSkipDenoiseNetV2网络配置
+- options/base/noise_g/noise_g_virtual.yaml                     # 虚拟噪声生成器配置
+- options/base/pretrain/no_skip_denoise_net_v2.yaml             # 训练策略
+- options/base/val_and_logger_no_skip.yaml                      # 验证和日志配置
+
+name: NoSkipDenoiseNetV2_Pretrain_16_40k_100-300_crop128
+model_type: RAWImageDenoisingModel
+scale: 1
+num_gpu: 1
+manual_seed: 2022
+
+path:
+  pretrain_network_g: ~
+  predefined_noise_g: /home/shared_files/model_weights/led/VirtualNoisyPairGenerator_ELD_ptrqc_5VirtualCameras.pth
+  strict_load_g: true
+  resume_state: ~
+  CRF: datasets/EMoR
+
+val:
+  illumination_correct: true

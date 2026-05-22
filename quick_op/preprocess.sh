@@ -17,7 +17,7 @@ PYTHON=/home/lizhengwu/miniconda3/envs/LED-ICCV23/bin/python
 
 # 脚本路径
 SCRIPT=scripts/data_preparation/extract_bayer_subimages_with_metadata.py
-
+SCRIPT2=scripts/data_preparation/bayer_to_npy.py
 # ============================================================
 # 参数配置 (根据需要修改)
 # ============================================================
@@ -39,15 +39,25 @@ SAVE_PATH=/home/lizhengwu/desktop/LED/datasets/ICCV23-LED/Sony_train_long_patche
 SUFFIX=.ARW
 
 
-
+DATA_PATH_ROOT=/home/shared_files/datasets/led/Sony/Sony/
+SAVE_PATH_npy=$DATA_PATH_ROOT/Sony_npy/
 # 多线程数量
 N_THREAD=8
-
+# echo "=============================================="
+# echo "开始数据预处理...（测试）"
+# echo "输入目录: $DATA_PATH_ROOT"
+# echo "输出目录: $SAVE_PATH_npy"
+# echo "=============================================="
+# $PYTHON $SCRIPT2 \
+#     --data-path $DATA_PATH_ROOT \
+#     --save-path $SAVE_PATH_npy \
+#     --suffix $SUFFIX \
+#     --n-thread $N_THREAD
 # ============================================================
 # 执行切分
 # ============================================================
 echo "=============================================="
-echo "开始数据预处理..."
+echo "开始数据预处理...（训练）"
 echo "输入目录: $DATA_PATH"
 echo "输出目录: $SAVE_PATH"
 echo "切块大小: ${CROP_SIZE}x${CROP_SIZE}"

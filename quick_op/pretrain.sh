@@ -27,7 +27,9 @@ PYTHON=/home/lizhengwu/miniconda3/envs/LED-ICCV23/bin/python
 # CONFIG=options/LED/pretrain/Tiny_LED_Pretrain.yaml
 # CONFIG=options/LED/pretrain/Tiny_LED_Pretrain_mix.yaml
 # options/LED/pretrain/TinyDenoiseNet_Pretrain.yaml
-CONFIG=options/LED/pretrain/CVPR20_ELD_Setting.yaml
+# options/LED/pretrain/CVPR20_ELD_Setting.yaml
+# options/LED/pretrain/NoSkipDenoiseNetV2_Pretrain.yaml
+CONFIG=options/LED/pretrain/NoSkipDenoiseNetV2_Pretrain.yaml
 # ============================================================
 # 可选参数
 # ============================================================
@@ -46,7 +48,7 @@ echo "配置文件: $CONFIG"
 echo "=============================================="
 # force_name="low_Tiny_LED_Pretrain_16_200k_100-300_crop128_192"
 # force_dataroot="/home/lizhengwu/desktop/LED/datasets/ICCV23-LED/Sony_train_long_patches_128_192"
-force_name="official_LED_Pretrain_CVPR20_ELD_Setting_crop128_512"
+force_name="t_NoSkipDenoiseNetV2_Pretrain_16_40k_100-300_crop128"
 force_dataroot="/home/lizhengwu/desktop/LED/datasets/ICCV23-LED/Sony_train_long_patches_128_512"
 
 # force_name="mix_norepnr_Tiny_LED_Pretrain_30k_100-300_crop80_512"
