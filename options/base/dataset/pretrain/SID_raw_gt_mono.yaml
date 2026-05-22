@@ -1,0 +1,19 @@
+# 单通道 Bayer mosaic 训练集配置
+# 配套 NoSkipDenoiseNetMono
+
+datasets:
+  train:
+    name: RAWGT_Mono
+    type: RAWGTMonoDataset
+    dataroot: /home/lizhengwu/desktop/LED/datasets/ICCV23-LED/Sony_train_long_patches_mono_512_512
+    postfix: npz
+
+    zero_clip: false
+    ratio_range: [100, 300]
+    use_patches: true
+
+    use_hflip: true
+    use_rot: true
+
+    crop_size: 256          # 训练 256x256（必为偶数，dataset 内强制起点偶数）
+    load_in_mem: false

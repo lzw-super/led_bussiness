@@ -1,0 +1,9 @@
+# NoSkipDenoiseNetMono 网络配置
+# 单通道 Bayer mosaic 输入/输出
+# 参数量: 144,321 (channels=16)
+
+network_g:
+  type: NoSkipDenoiseNetMono
+  inchannels: 1
+  outchannels: 1
+  channels: 16

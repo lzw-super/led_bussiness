@@ -1,0 +1,25 @@
+# NoSkipDenoiseNetMono 单通道 Bayer mosaic 去噪预训练配置
+
+base:
+- options/base/dataset/pretrain/SID_raw_gt_mono.yaml
+- options/base/dataset/test/SID_SonyA7S2_val_split_mono.yaml
+- options/base/network_g/no_skip_denoise_net_mono.yaml
+- options/base/noise_g/noise_g_virtual.yaml
+- options/base/pretrain/no_skip_denoise_net_mono.yaml
+- options/base/val_and_logger_no_skip.yaml
+
+name: NoSkipDenoiseNetMono_Pretrain_16_40k_100-300_crop256
+model_type: RAWImageDenoisingModelMono
+scale: 1
+num_gpu: 1
+manual_seed: 2022
+
+path:
+  pretrain_network_g: ~
+  predefined_noise_g: /home/shared_files/model_weights/led/VirtualNoisyPairGenerator_ELD_ptrqc_5VirtualCameras.pth
+  strict_load_g: true
+  resume_state: ~
+  CRF: datasets/EMoR
+
+val:
+  illumination_correct: true

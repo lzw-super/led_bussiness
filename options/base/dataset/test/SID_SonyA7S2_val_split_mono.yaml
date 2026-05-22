@@ -1,0 +1,19 @@
+# 单通道 Bayer mosaic 验证集配置
+# 使用全图 npy（由 bayer_mono_to_npy.py 生成）
+
+datasets:
+  val:
+    name: RAWGT_Mono_Val
+    type: RAWGTMonoDataset
+    dataroot: /home/shared_files/datasets/led/Sony/Sony_npy_mono/short
+    postfix: npz
+
+    zero_clip: false
+    ratio_range: [100, 300]
+    use_patches: false
+
+    use_hflip: false
+    use_rot: false
+
+    crop_size: ~            # 验证时使用全图
+    load_in_mem: false
