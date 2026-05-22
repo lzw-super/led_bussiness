@@ -20,6 +20,12 @@ try:
 except ImportError as e:
     pass  # 如果导入失败，忽略（文件可能已经通过自动扫描导入）
 
+# 手动导入 Mono 单通道模型（文件名不以 _model.py 结尾，自动扫描跳过）
+try:
+    import led.models.raw_image_denoising_model_mono
+except ImportError as e:
+    pass
+
 
 def build_model(opt):
     """Build model from options.
