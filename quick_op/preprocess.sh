@@ -43,34 +43,34 @@ DATA_PATH_ROOT=/home/shared_files/datasets/led/Sony/Sony/
 SAVE_PATH_npy=$DATA_PATH_ROOT/Sony_npy/
 # 多线程数量
 N_THREAD=8
-# echo "=============================================="
-# echo "开始数据预处理...（测试）"
-# echo "输入目录: $DATA_PATH_ROOT"
-# echo "输出目录: $SAVE_PATH_npy"
-# echo "=============================================="
-# $PYTHON $SCRIPT2 \
-#     --data-path $DATA_PATH_ROOT \
-#     --save-path $SAVE_PATH_npy \
-#     --suffix $SUFFIX \
-#     --n-thread $N_THREAD
+echo "=============================================="
+echo "开始数据预处理...（测试）"
+echo "输入目录: $DATA_PATH_ROOT"
+echo "输出目录: $SAVE_PATH_npy"
+echo "=============================================="
+$PYTHON $SCRIPT2 \
+    --data-path $DATA_PATH_ROOT \
+    --save-path $SAVE_PATH_npy \
+    --suffix $SUFFIX \
+    --n-thread $N_THREAD
 # ============================================================
 # 执行切分
 # ============================================================
-echo "=============================================="
-echo "开始数据预处理...（训练）"
-echo "输入目录: $DATA_PATH"
-echo "输出目录: $SAVE_PATH"
-echo "切块大小: ${CROP_SIZE}x${CROP_SIZE}"
-echo "切块步长: $STEP"
-echo "=============================================="
+# echo "=============================================="
+# echo "开始数据预处理...（训练）"
+# echo "输入目录: $DATA_PATH"
+# echo "输出目录: $SAVE_PATH"
+# echo "切块大小: ${CROP_SIZE}x${CROP_SIZE}"
+# echo "切块步长: $STEP"
+# echo "=============================================="
 
-$PYTHON $SCRIPT \
-    --data-path $DATA_PATH \
-    --save-path $SAVE_PATH \
-    --suffix $SUFFIX \
-    --crop-size $CROP_SIZE \
-    --step $STEP \
-    --n-thread $N_THREAD
+# $PYTHON $SCRIPT \
+#     --data-path $DATA_PATH \
+#     --save-path $SAVE_PATH \
+#     --suffix $SUFFIX \
+#     --crop-size $CROP_SIZE \
+#     --step $STEP \
+#     --n-thread $N_THREAD
 
-echo "预处理完成！"
-echo "输出文件数量: $(find $SAVE_PATH -type f -name "*.npz" | wc -l)"
+# echo "预处理完成！"
+# echo "输出文件数量: $(find $SAVE_PATH -type f -name "*.npz" | wc -l)"

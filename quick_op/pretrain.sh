@@ -48,7 +48,7 @@ echo "配置文件: $CONFIG"
 echo "=============================================="
 # force_name="low_Tiny_LED_Pretrain_16_200k_100-300_crop128_192"
 # force_dataroot="/home/lizhengwu/desktop/LED/datasets/ICCV23-LED/Sony_train_long_patches_128_192"
-force_name="t_NoSkipDenoiseNetV2_Pretrain_16_40k_100-300_crop128"
+force_name="nopad_NoSkipDenoiseNetV2_Pretrain_16_40k_100-300_crop128"
 force_dataroot="/home/lizhengwu/desktop/LED/datasets/ICCV23-LED/Sony_train_long_patches_128_512"
 
 # force_name="mix_norepnr_Tiny_LED_Pretrain_30k_100-300_crop80_512"
@@ -68,3 +68,59 @@ $PYTHON led/train.py \
 
 echo "预训练完成！"
 echo "模型路径: experiments/$force_name/models/"
+
+# ============================================================
+# 部署转换：RepNR 权重 → 部署权重 → ONNX
+# ============================================================
+# 网络架构配置（与训练时一致，用于 deploy 转换和 ONNX 导出）
+NETWORK_OPT=options/base/network_g/no_skip_denoise_net_v2.yaml
+
+# 部署用 ONNX 输入尺寸（边端推理实际输入）
+ONNX_INPUT_H=1280
+ONNX_INPUT_W=720
+
+# 训练得到的最新权重
+TRAIN_PTH=experiments/$force_name/models/net_g_latest.pth
+DEPLOY_PTH=experiments/$force_name/models/net_g_latest_deploy.pth
+ONNX_PATH=experiments/$force_name/models/net_g_latest_deploy_${ONNX_INPUT_H}x${ONNX_INPUT_W}.onnx
+
+if [ ! -f "$TRAIN_PTH" ]; then
+    echo "[警告] 未找到训练权重 $TRAIN_PTH，跳过部署转换"
+    exit 0
+fi
+
+echo "=============================================="
+echo "步骤 1/2: RepNR 权重 → 部署权重"
+echo "  源权重: $TRAIN_PTH"
+echo "  输出:   $DEPLOY_PTH"
+echo "=============================================="
+$PYTHON scripts/deploy_pth.py \
+    -p $TRAIN_PTH \
+    -opt $NETWORK_OPT \
+    --output_path $DEPLOY_PTH
+
+if [ ! -f "$DEPLOY_PTH" ]; then
+    echo "[错误] 部署权重生成失败，跳过 ONNX 导出"
+    exit 1
+fi
+
+echo "=============================================="
+echo "步骤 2/2: 部署权重 → ONNX"
+echo "  源权重:   $DEPLOY_PTH"
+echo "  输入尺寸: ${ONNX_INPUT_H}x${ONNX_INPUT_W}"
+echo "  输出:     $ONNX_PATH"
+echo "=============================================="
+$PYTHON scripts/export_onnx.py \
+    -p $DEPLOY_PTH \
+    -opt $NETWORK_OPT \
+    --skip_repnr \
+    --input_height $ONNX_INPUT_H \
+    --input_width $ONNX_INPUT_W \
+    --output_path $ONNX_PATH
+
+echo "=============================================="
+echo "全部完成！"
+echo "  训练权重: $TRAIN_PTH"
+echo "  部署权重: $DEPLOY_PTH"
+echo "  ONNX:    $ONNX_PATH"
+echo "=============================================="

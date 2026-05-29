@@ -287,7 +287,7 @@ class RepNRConv2d(nn.Module):
         x = F.pad(x, self.padding, self.padding_mode, value=0.0)
         # 对于深度可分离卷积，需要传入groups参数
         groups = getattr(self, 'groups', 1)
-        x = F.conv2d(x, weight, bias, stride=self.stride, groups=groups)
+        x = F.conv2d(x, weight, bias, stride=self.stride, padding=0, dilation=self.dilation, groups=groups)
         return x
 
     def _trivial_forward(self, x):
@@ -300,7 +300,7 @@ class RepNRConv2d(nn.Module):
         padded_aligned_x = F.pad(aligned_x, self.padding, self.padding_mode, value=0.0)
         # 对于深度可分离卷积，需要传入groups参数
         groups = getattr(self, 'groups', 1)
-        main_x = F.conv2d(padded_aligned_x, self.main_weight, self.main_bias, stride=self.stride, groups=groups)
+        main_x = F.conv2d(padded_aligned_x, self.main_weight, self.main_bias, stride=self.stride, padding=0, dilation=self.dilation, groups=groups)
 
         if hasattr(self, 'aux_weight'):
             padded_x = F.pad(x, self.padding, self.padding_mode, value=0.0)
@@ -323,7 +323,7 @@ class RepNRConv2d(nn.Module):
         padded_aligned_x = F.pad(aligned_x, self.padding, self.padding_mode, value=0.0)
         # 对于深度可分离卷积，需要传入groups参数
         groups = getattr(self, 'groups', 1)
-        main_x = F.conv2d(padded_aligned_x, self.main_weight, self.main_bias, stride=self.stride, groups=groups)
+        main_x = F.conv2d(padded_aligned_x, self.main_weight, self.main_bias, stride=self.stride, padding=0, dilation=self.dilation, groups=groups)
         features['main_feat'] = main_x
 
         if hasattr(self, 'aux_weight'):

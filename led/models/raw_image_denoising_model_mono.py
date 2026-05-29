@@ -5,18 +5,17 @@
 原 VirtualNoisyPairGenerator 与已有预训练 noise_g 权重 (predefined_noise_g)
 均为 4 通道硬编码，复用它们的代价是临时 pack。
 
-数据流（训练，optimize_parameters）:
-    self.gt [B,1,H,W] raw 值域
-      → pack → gt_4ch [B,4,H/2,W/2]
-      → (gt - bl) / scale 归一化
-      → noise_g(gt_4ch, scale, ratio) → (gt_4ch, lq_4ch) 均 in [0,1]
+数据流（训练，feed_data → optimize_parameters）:
+    data[gt] [B,1,H,W] raw 值域
+      → feed_data: pack → (im-bl)/scale → unpack → self.gt [B,1,H,W] in [0,1]
+      → optimize_parameters: pack → noise_g(gt_4ch, scale, ratio) → (gt_4ch, lq_4ch) in [0,1]
       → unpack → self.gt, self.lq [B,1,H,W] in [0,1]
       → net_g(self.lq) → output
       → L1Loss(output, self.gt)
 
 数据流（验证，feed_data → test）:
     data[lq/gt] [B,1,H,W] raw 值域
-      → pack → 减黑电平 / 除 scale → unpack
+      → feed_data: pack → (im-bl)/scale → lq*ratio → unpack
       → self.lq, self.gt [B,1,H,W] in [0,1]
       → net_g(self.lq) → output
 """
@@ -77,22 +76,20 @@ class RAWImageDenoisingModelMono(RAWImageDenoisingModel):
         # raw_pattern: dataset 返回 [B,2,2]，同 batch 一致，取 [0]
         self.raw_pattern = data['raw_pattern'][0]
 
-        # 验证集：dataset 不走 noise_g，需要在此完成 1ch→pack→归一化→unpack→1ch
-        # 训练集：归一化与加噪在 optimize_parameters 中处理
-        if not self.is_train:
-            with torch.no_grad():
-                gt_4ch = pack_raw_bayer_torch(self.gt, self.raw_pattern)
-                lq_4ch = pack_raw_bayer_torch(self.lq, self.raw_pattern)
-                scale = self.white_level - self.black_level
-                # (im - bl) / scale 归一化到 [0,1]
-                gt_4ch = (gt_4ch - self.black_level) / scale
-                lq_4ch = (lq_4ch - self.black_level) / scale
-                # lq 按曝光比拉亮到 GT 同水平（等价于 PairedRAWDataset 末尾的 lq*ratio clip）
-                ratio_view = self.ratio.view(-1, 1, 1, 1).float()
-                lq_4ch = torch.clamp(lq_4ch * ratio_view, 0.0, 1.0)
-                gt_4ch = torch.clamp(gt_4ch, 0.0, 1.0)
-                self.gt = unpack_raw_bayer_torch(gt_4ch, self.raw_pattern)
-                self.lq = unpack_raw_bayer_torch(lq_4ch, self.raw_pattern)
+        # 无论训练/验证，都在 feed_data 中完成 pack→归一化→unpack
+        # 训练时 self.lq 会被 optimize_parameters 中 noise_g 覆盖，此处归一化不影响训练
+        # 验证时需要归一化 + lq*ratio 拉亮到 GT 同水平
+        with torch.no_grad():
+            gt_4ch = pack_raw_bayer_torch(self.gt, self.raw_pattern)
+            lq_4ch = pack_raw_bayer_torch(self.lq, self.raw_pattern)
+            scale = self.white_level - self.black_level
+            gt_4ch = (gt_4ch - self.black_level) / scale
+            lq_4ch = (lq_4ch - self.black_level) / scale
+            ratio_view = self.ratio.view(-1, 1, 1, 1).float()
+            lq_4ch = torch.clamp(lq_4ch * ratio_view, 0.0, 1.0)
+            gt_4ch = torch.clamp(gt_4ch, 0.0, 1.0)
+            self.gt = unpack_raw_bayer_torch(gt_4ch, self.raw_pattern)
+            self.lq = unpack_raw_bayer_torch(lq_4ch, self.raw_pattern)
 
     def optimize_parameters(self, current_iter):
         self.optimizer_g.zero_grad()
@@ -100,12 +97,9 @@ class RAWImageDenoisingModelMono(RAWImageDenoisingModel):
         if hasattr(self, 'noise_g'):
             self.camera_id = torch.randint(0, len(self.noise_g), (1,)).item()
             with torch.no_grad():
-                # 1ch → 4ch（raw 值域）
+                # feed_data 已归一化到 [0,1] 并 unpack 回 1ch，此处只需 pack 回 4ch
                 gt_4ch = pack_raw_bayer_torch(self.gt, self.raw_pattern)
-
-                # 父类逻辑: (gt - bl) / scale 归一化
                 scale = self.white_level - self.black_level
-                gt_4ch = (gt_4ch - self.black_level) / scale
 
                 # 加噪：返回 (gt, lq, metadata)，gt/lq 均 4ch、in [0,1]
                 gt_4ch, lq_4ch, self.curr_metadata = self.noise_g(

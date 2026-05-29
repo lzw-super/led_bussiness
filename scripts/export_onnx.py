@@ -17,6 +17,7 @@ python scripts/export_onnx.py \
 """
 
 from led.archs import build_network
+from led.archs.raw_mosaic_wrapper_arch import RawMosaicDenoiseWrapper
 from led.archs.repnr_utils import RepNRBase, build_repnr_arch_from_base
 from led.utils.options import yaml_load
 import torch
@@ -74,7 +75,7 @@ def check_checkpoint_keys(load_path):
     }
 
 
-def export_to_onnx(net, output_path, input_height=640, input_width=360):
+def export_to_onnx(net, output_path, input_height=640, input_width=360, input_channels=4):
     """将模型导出为ONNX格式
 
     Args:
@@ -82,9 +83,9 @@ def export_to_onnx(net, output_path, input_height=640, input_width=360):
         output_path: ONNX文件保存路径
         input_height: 输入高度
         input_width: 输入宽度
+        input_channels: 输入通道数
     """
-    # 创建输入张量
-    input_shape = (1, 4, input_height, input_width)
+    input_shape = (1, input_channels, input_height, input_width)
     dummy_input = torch.randn(input_shape)
 
     # 将模型设为评估模式
@@ -94,6 +95,8 @@ def export_to_onnx(net, output_path, input_height=640, input_width=360):
     total_params = sum(p.numel() for p in net.parameters())
     print(f'\n导出模型信息:')
     print(f'  输入尺寸: {input_shape}')
+    if input_channels == 1:
+        print(f'  内部packed尺寸: (1, 4, {input_height // 2}, {input_width // 2})')
     print(f'  总参数量: {total_params:,d}')
     print(f'  输出路径: {output_path}')
 
@@ -159,6 +162,18 @@ def main():
         '--force_build_repnr', action='store_true',
         help='强制构建RepNR架构（即使权重文件不是RepNR模型）'
     )
+    parser.add_argument(
+        '--raw_mosaic_wrapper', action='store_true',
+        help='导出1通道RAW mosaic输入/输出模型，仅在模型前后做1ch↔4ch维度转换'
+    )
+    parser.add_argument(
+        '--bayer_pattern', type=str, default='RGGB',
+        help='RAW mosaic Bayer排列，当前仅支持RGGB。默认: RGGB'
+    )
+    parser.add_argument(
+        '--skip_repnr', action='store_true',
+        help='跳过 RepNR 架构构建，直接以普通网络加载权重 (适用于已经 deploy 转换后的权重)'
+    )
     args = parser.parse_args()
 
     # 确定输出路径
@@ -184,7 +199,7 @@ def main():
     network_g = build_network(opt_dict['network_g'])
 
     # 3. 处理RepNR架构
-    is_repnr_model = 'repnr_opt' in opt_dict
+    is_repnr_model = 'repnr_opt' in opt_dict and not args.skip_repnr
     has_params_deploy = checkpoint_info['has_params_deploy']
 
     if is_repnr_model and not has_params_deploy:
@@ -213,8 +228,18 @@ def main():
 
     else:
         # 普通模型 -> 直接加载params
+        if args.skip_repnr:
+            print('  --skip_repnr 已启用，跳过 RepNR 构建')
         print('  加载普通模型权重...')
         load_network(network_g, args.pretrained_network, param_key='params')
+
+    input_channels = 4
+    if args.raw_mosaic_wrapper:
+        if args.input_height % 2 != 0 or args.input_width % 2 != 0:
+            raise ValueError(f'RAW mosaic输入高宽必须为偶数，收到 {args.input_height}x{args.input_width}')
+        print(f'  启用RAW mosaic封装: 1ch → 4ch → 网络 → 1ch, Bayer pattern={args.bayer_pattern}')
+        network_g = RawMosaicDenoiseWrapper(network_g, bayer_pattern=args.bayer_pattern)
+        input_channels = 1
 
     # 4. 导出ONNX
     print(f'\n开始导出ONNX...')
@@ -223,7 +248,8 @@ def main():
         network_g,
         args.output_path,
         input_height=args.input_height,
-        input_width=args.input_width
+        input_width=args.input_width,
+        input_channels=input_channels
     )
 
     print('='*60)

@@ -764,33 +764,7 @@ class NoSkipDenoiseNetV2(nn.Module):
         # ===== 输出层 =====
         self.output_conv = nn.Conv2d(channels, outchannels, kernel_size=1)
 
-    def _check_and_padding(self, x):
-        """填充到能被8整除"""
-        _, _, h, w = x.size()
-        stride = 8
-        dh, dw = -h % stride, -w % stride
-        top_pad, left_pad = dh // 2, dw // 2
-        self.crop_indices = (left_pad, w + left_pad, top_pad, h + top_pad)
-        return F.pad(x, (left_pad, dw - left_pad, top_pad, dh - top_pad), mode="reflect")
-
-    def _check_and_crop(self, x):
-        """裁剪恢复原始尺寸"""
-        left, right, top, bottom = self.crop_indices
-        return x[:, :, top:bottom, left:right]
-
     def forward(self, x):
-        """
-        数据流 (更紧凑的实现):
-
-        x → pad → input_conv → enc1 → pool1 → enc2 → pool2 → enc3 → pool3
-                                                                             ↓
-                                                                        bottleneck
-                                                                             ↓
-                           crop ← output ← dec1 ← up1 ← dec2 ← up2 ← dec3 ← up3
-        """
-        # 预处理
-        x = self._check_and_padding(x)
-
         # 编码器
         x = F.leaky_relu(self.input_conv(x), 0.2)
         enc1 = self.pool1(F.leaky_relu(self.enc1(x), 0.2))
@@ -807,7 +781,6 @@ class NoSkipDenoiseNetV2(nn.Module):
 
         # 输出
         out = self.output_conv(dec1)
-        out = self._check_and_crop(out)
 
         return out
 
