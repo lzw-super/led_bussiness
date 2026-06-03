@@ -3,7 +3,7 @@ datasets:
   train:
     name: SIDSonyA7S2FewShot6x
     type: PairedRAWDataset
-    dataroot: datasets/ICCV23-LED/Sony
+    dataroot: /home/shared_files/datasets/led/Sony/Sony
     postfix: ~
     which_meta: gt
     data_pair_list: datasets/txtfiles/SID/SonyA7S2/fewshot_2x.txt

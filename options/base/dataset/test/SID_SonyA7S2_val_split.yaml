@@ -2,7 +2,7 @@ datasets:
   val_100:
     name: SIDSonyA7S2Paired100
     type: PairedRAWDataset
-    dataroot: datasets/ICCV23-LED/Sony_npy
+    dataroot: /home/shared_files/datasets/led/Sony/Sony/Sony_npy
     postfix: npz
     which_meta: gt
     data_pair_list: datasets/txtfiles/SID/SonyA7S2/valid_100.txt
@@ -13,7 +13,7 @@ datasets:
   val_250:
     name: SIDSonyA7S2Paired250
     type: PairedRAWDataset
-    dataroot: datasets/ICCV23-LED/Sony_npy
+    dataroot: /home/shared_files/datasets/led/Sony/Sony/Sony_npy
     postfix: npz
     which_meta: gt
     data_pair_list: datasets/txtfiles/SID/SonyA7S2/valid_250.txt
@@ -24,7 +24,7 @@ datasets:
   val_300:
     name: SIDSonyA7S2Paired300
     type: PairedRAWDataset
-    dataroot: datasets/ICCV23-LED/Sony_npy
+    dataroot: /home/shared_files/datasets/led/Sony/Sony/Sony_npy
     postfix: npz
     which_meta: gt
     data_pair_list: datasets/txtfiles/SID/SonyA7S2/valid_300.txt

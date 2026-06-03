@@ -23,12 +23,12 @@ PYTHON=/home/lizhengwu/miniconda3/envs/LED-ICCV23/bin/python
 #   - mydata_dws.yaml      (DWS卷积版本)
 #   - mydata_official.yaml (官方配置)
 
-CONFIG=options/LED/finetune/mydata_dws.yaml
+CONFIG=options/LED/finetune/SID_SonyA7S2_CVPR20_ELD_Setting.yaml
 
 # ============================================================
 # 预训练模型路径 (根据需要修改)
 # ============================================================
-PRETRAIN_MODEL=experiments/low_Tiny_LED_Pretrain_16_200k_100-300_crop128/models/net_g_latest.pth
+PRETRAIN_MODEL=experiments/nopad_NoSkipDenoiseNetV2_Pretrain_16_40k_100-300_crop128/models/net_g_latest.pth
 
 # ============================================================
 # 执行微调
@@ -39,7 +39,7 @@ echo "配置文件: $CONFIG"
 echo "预训练模型: $PRETRAIN_MODEL"
 echo "=============================================="
 
-force_name="t_distill_100-300_crop128_dws_LED_Finetune_mydata_3-19_vary_CVPR20_ELD_Setting_16_200k"
+force_name="fintune_nopad_NoSkipDenoiseNetV2_16_40k_100-300_crop128"
 # 获取配置文件中的实验名称
 EXP_NAME=$(grep "^name:" $CONFIG | awk '{print $2}')
 echo "实验名称: $EXP_NAME"
