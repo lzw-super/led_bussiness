@@ -1,0 +1,6 @@
+# logging settings for training runs without validation datasets
+logger:
+  print_freq: 50
+  save_checkpoint_freq: !!float 99999
+  use_tb_logger: false
+  wandb: ~

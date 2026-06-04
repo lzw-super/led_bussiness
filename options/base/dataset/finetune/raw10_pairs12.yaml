@@ -1,0 +1,14 @@
+datasets:
+  train:
+    name: RAW10Pairs12FineTune
+    type: PairedRAWDataset
+    dataroot: /home/shared_files/datasets/led/fintune-dataset/pairs-12_npz
+    postfix: npz
+    which_meta: gt
+    data_pair_list: /home/shared_files/datasets/led/fintune-dataset/pairs-12_npz/pair_list.txt
+    zero_clip: false
+
+    use_hflip: true
+    use_rot: true
+    crop_size: 128
+    load_in_mem: true
