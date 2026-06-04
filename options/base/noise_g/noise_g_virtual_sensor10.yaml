@@ -1,0 +1,35 @@
+# Virtual camera noise tuned for 10-bit RAW sensors.
+#
+# This config is intended to be used with training npz files remapped to
+# black_level=65 and white_level=1023. With scale ~= 958 DN, quant_noise(q=1)
+# corresponds to one 10-bit code step. Using the original Sony 14-bit metadata
+# would make quant/read noise roughly 15x too small.
+noise_g:
+  type: VirtualNoisyPairGenerator
+  virtual_camera_count: 5
+  noise_type: ptrqc
+  shuffle: false
+  sample_strategy: coverage
+  param_ranges:
+    K: [0.02, 4.0]
+
+    Gaussian:
+      slope: [0.20, 0.55]
+      bias: [0.0, 2.2]
+      sigma: [0.20, 0.45]
+
+    TukeyLambda:
+      slope: [0.20, 0.55]
+      bias: [0.0, 2.2]
+      sigma: [0.20, 0.45]
+      lambda: [-0.30, 0.25]
+
+    Row:
+      slope: [0.20, 0.60]
+      bias: [-1.6, 0.8]
+      sigma: [0.20, 0.45]
+
+    ColorBias:
+      bias: [-1.0, 2.0]
+      sigma: [0.02, 1.5]
+      count: 16

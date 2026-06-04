@@ -79,6 +79,27 @@ def load_network(net, load_path, param_key=None):
     print(f"加载模型: {load_path}, param_key=[{param_key}]")
 
 
+def get_checkpoint_state(load_path, param_key=None):
+    checkpoint = torch.load(load_path, map_location="cpu")
+    if param_key is not None:
+        return checkpoint[param_key], param_key
+    if "params_deploy" in checkpoint:
+        return checkpoint["params_deploy"], "params_deploy"
+    if "params" in checkpoint:
+        return checkpoint["params"], "params"
+    return checkpoint, "<root>"
+
+
+def state_looks_like_repnr(state):
+    return any(
+        key.endswith("main_weight")
+        or ".main_weight" in key
+        or key.endswith("align_weights")
+        or ".align_weights" in key
+        for key in state.keys()
+    )
+
+
 def make_comparison(original, denoised, title):
     if original.dtype == np.uint16:
         original = (original / 257).astype(np.uint8)
@@ -187,21 +208,21 @@ def main():
         print(f"预处理文件: {prep_path}")
 
     opt = yaml_load(args.network_options)
-    checkpoint_keys = torch.load(args.pretrained_network, map_location="cpu").keys()
-    has_deploy = "params_deploy" in checkpoint_keys
-    use_repnr = ("repnr_opt" in opt) and not has_deploy
+    checkpoint_state, checkpoint_param_key = get_checkpoint_state(args.pretrained_network)
+    is_repnr_train_weight = state_looks_like_repnr(checkpoint_state)
+    use_repnr = ("repnr_opt" in opt) and is_repnr_train_weight
 
     net = build_network(opt["network_g"])
     if use_repnr:
         from led.archs.repnr_utils import RepNRBase, build_repnr_arch_from_base
 
         net = build_repnr_arch_from_base(net, **opt["repnr_opt"])
-        load_network(net, args.pretrained_network, param_key="params")
+        load_network(net, args.pretrained_network, param_key=checkpoint_param_key)
         if isinstance(net, RepNRBase):
             print("执行 RepNR deploy 转换...")
             net = net.deploy()
     else:
-        load_network(net, args.pretrained_network, param_key="params_deploy" if has_deploy else None)
+        load_network(net, args.pretrained_network, param_key=checkpoint_param_key if checkpoint_param_key != "<root>" else None)
 
     if args.device == "auto":
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")

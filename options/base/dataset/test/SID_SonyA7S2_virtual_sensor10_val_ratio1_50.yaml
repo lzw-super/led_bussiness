@@ -1,0 +1,123 @@
+datasets:
+  val_ratio1:
+    name: SIDSonyA7S2VirtualSensor10Ratio1
+    type: VirtualRAWGTDataset
+    dataroot: /home/shared_files/datasets/led/Sony/Sony/Sony_npy
+    postfix: npz
+    data_pair_list: datasets/txtfiles/SID/SonyA7S2/valid_100.txt
+    max_samples: 8
+    ratios: [1]
+    crop_height: 480
+    crop_width: 640
+    target_black_level: 65
+    target_white_level: 1023
+    seed: 2022
+    vcam_id: 0
+    lq_clip_min: 0.0
+    noise_g:
+      type: VirtualNoisyPairGenerator
+      virtual_camera_count: 5
+      noise_type: ptrqc
+      shuffle: false
+      sample_strategy: coverage
+      param_ranges:
+        K: [0.02, 4.0]
+        Gaussian:
+          slope: [0.20, 0.55]
+          bias: [0.0, 2.2]
+          sigma: [0.20, 0.45]
+        TukeyLambda:
+          slope: [0.20, 0.55]
+          bias: [0.0, 2.2]
+          sigma: [0.20, 0.45]
+          lambda: [-0.30, 0.25]
+        Row:
+          slope: [0.20, 0.60]
+          bias: [-1.6, 0.8]
+          sigma: [0.20, 0.45]
+        ColorBias:
+          bias: [-1.0, 2.0]
+          sigma: [0.02, 1.5]
+          count: 16
+
+  val_ratio10:
+    name: SIDSonyA7S2VirtualSensor10Ratio10
+    type: VirtualRAWGTDataset
+    dataroot: /home/shared_files/datasets/led/Sony/Sony/Sony_npy
+    postfix: npz
+    data_pair_list: datasets/txtfiles/SID/SonyA7S2/valid_100.txt
+    max_samples: 8
+    ratios: [10]
+    crop_height: 480
+    crop_width: 640
+    target_black_level: 65
+    target_white_level: 1023
+    seed: 3022
+    vcam_id: 0
+    lq_clip_min: 0.0
+    noise_g:
+      type: VirtualNoisyPairGenerator
+      virtual_camera_count: 5
+      noise_type: ptrqc
+      shuffle: false
+      sample_strategy: coverage
+      param_ranges:
+        K: [0.02, 4.0]
+        Gaussian:
+          slope: [0.20, 0.55]
+          bias: [0.0, 2.2]
+          sigma: [0.20, 0.45]
+        TukeyLambda:
+          slope: [0.20, 0.55]
+          bias: [0.0, 2.2]
+          sigma: [0.20, 0.45]
+          lambda: [-0.30, 0.25]
+        Row:
+          slope: [0.20, 0.60]
+          bias: [-1.6, 0.8]
+          sigma: [0.20, 0.45]
+        ColorBias:
+          bias: [-1.0, 2.0]
+          sigma: [0.02, 1.5]
+          count: 16
+
+  val_ratio50:
+    name: SIDSonyA7S2VirtualSensor10Ratio50
+    type: VirtualRAWGTDataset
+    dataroot: /home/shared_files/datasets/led/Sony/Sony/Sony_npy
+    postfix: npz
+    data_pair_list: datasets/txtfiles/SID/SonyA7S2/valid_100.txt
+    max_samples: 8
+    ratios: [50]
+    crop_height: 480
+    crop_width: 640
+    target_black_level: 65
+    target_white_level: 1023
+    seed: 7022
+    vcam_id: 0
+    lq_clip_min: 0.0
+    noise_g:
+      type: VirtualNoisyPairGenerator
+      virtual_camera_count: 5
+      noise_type: ptrqc
+      shuffle: false
+      sample_strategy: coverage
+      param_ranges:
+        K: [0.02, 4.0]
+        Gaussian:
+          slope: [0.20, 0.55]
+          bias: [0.0, 2.2]
+          sigma: [0.20, 0.45]
+        TukeyLambda:
+          slope: [0.20, 0.55]
+          bias: [0.0, 2.2]
+          sigma: [0.20, 0.45]
+          lambda: [-0.30, 0.25]
+        Row:
+          slope: [0.20, 0.60]
+          bias: [-1.6, 0.8]
+          sigma: [0.20, 0.45]
+        ColorBias:
+          bias: [-1.0, 2.0]
+          sigma: [0.02, 1.5]
+          count: 16

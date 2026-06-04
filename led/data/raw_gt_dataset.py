@@ -7,6 +7,7 @@ from tqdm import tqdm
 
 from led.utils.registry import DATASET_REGISTRY
 from led.data.raw_utils import pack_raw_bayer
+from led.data.noise_utils import VirtualNoisyPairGenerator
 
 @DATASET_REGISTRY.register()
 class RAWGTDataset(data.Dataset):
@@ -121,3 +122,108 @@ class RAWGTDataset(data.Dataset):
 
     def __len__(self):
         return len(self.data_paths)
+
+
+@DATASET_REGISTRY.register()
+class VirtualRAWGTDataset(data.Dataset):
+    """Fixed virtual-noise validation dataset built from clean RAW GT files."""
+
+    def __init__(self, opt) -> None:
+        super().__init__()
+        self.opt = opt
+        self.root_folder = opt['dataroot']
+        self.postfix = opt.get('postfix', 'npz')
+        self.ratios = list(opt.get('ratios', [1, 10, 50]))
+        self.crop_height = opt.get('crop_height', None)
+        self.crop_width = opt.get('crop_width', None)
+        self.target_black_level = float(opt.get('target_black_level', 65))
+        self.target_white_level = float(opt.get('target_white_level', 1023))
+        self.seed = int(opt.get('seed', 2022))
+        self.vcam_id = opt.get('vcam_id', 0)
+        self.lq_clip_min = opt.get('lq_clip_min', None)
+        self.lq_clip_max = opt.get('lq_clip_max', None)
+
+        noise_opt = dict(opt['noise_g'])
+        noise_type = noise_opt.pop('type')
+        if noise_type != 'VirtualNoisyPairGenerator':
+            raise ValueError(f'Unsupported noise_g type for VirtualRAWGTDataset: {noise_type}')
+        self.noise_g = VirtualNoisyPairGenerator(noise_opt, device='cpu')
+
+        self.data_paths = self._build_data_paths(opt)
+        max_samples = opt.get('max_samples', None)
+        if max_samples is not None:
+            self.data_paths = self.data_paths[:int(max_samples)]
+
+    def _append_postfix(self, data_path):
+        if self.postfix is None:
+            return data_path
+        suffix = f'.{self.postfix}'
+        return data_path if data_path.endswith(suffix) else data_path + suffix
+
+    def _build_data_paths(self, opt):
+        data_pair_list = opt.get('data_pair_list', None)
+        if data_pair_list is None:
+            pattern = f'*.{self.postfix}' if self.postfix is not None else '*'
+            return sorted(glob.glob(osp.join(self.root_folder, pattern)))
+
+        paths, seen = [], set()
+        with open(data_pair_list, 'r') as file:
+            for line in file:
+                parts = line.split()
+                if len(parts) < 2:
+                    continue
+                gt_path = parts[1].lstrip('./')
+                full_path = self._append_postfix(osp.join(self.root_folder, gt_path))
+                if full_path not in seen:
+                    paths.append(full_path)
+                    seen.add(full_path)
+        return paths
+
+    def _center_crop(self, im):
+        if self.crop_height is None or self.crop_width is None:
+            return im
+        _, height, width = im.shape
+        assert self.crop_height <= height and self.crop_width <= width
+        h_start = (height - self.crop_height) // 2
+        w_start = (width - self.crop_width) // 2
+        return im[:, h_start:h_start + self.crop_height, w_start:w_start + self.crop_width]
+
+    def __getitem__(self, index):
+        data_idx = index % len(self.data_paths)
+        ratio_idx = index // len(self.data_paths)
+        data_path = self.data_paths[data_idx]
+        ratio = float(self.ratios[ratio_idx])
+
+        im, black_level, white_level, wb, ccm = RAWGTDataset.depack_meta(data_path, self.postfix, True)
+        gt = torch.clamp((im - black_level) / (white_level - black_level), 0, 1)
+        gt = self._center_crop(gt)
+
+        scale = torch.full((4, 1, 1), self.target_white_level - self.target_black_level)
+        ratio_tensor = torch.tensor([ratio]).float()
+
+        with torch.random.fork_rng(devices=[]):
+            torch.manual_seed(self.seed + index)
+            gt_b, lq_b, _ = self.noise_g(
+                gt.unsqueeze(0),
+                scale.unsqueeze(0),
+                ratio_tensor,
+                self.vcam_id,
+            )
+
+        lq = lq_b.squeeze(0)
+        if self.lq_clip_min is not None or self.lq_clip_max is not None:
+            lq = torch.clamp(lq, min=self.lq_clip_min, max=self.lq_clip_max)
+
+        base_path, _ = osp.splitext(data_path)
+        return {
+            'lq': lq,
+            'gt': gt_b.squeeze(0),
+            'ratio': torch.tensor(ratio).float(),
+            'wb': wb,
+            'ccm': ccm,
+            'lq_path': f'{base_path}_virtual_r{ratio:g}.npz',
+            'gt_path': data_path,
+        }
+
+    def __len__(self):
+        return len(self.data_paths) * len(self.ratios)

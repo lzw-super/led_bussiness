@@ -624,6 +624,42 @@ class NoSkipDenoiseNet(nn.Module):
         return out
 
 
+@ARCH_REGISTRY.register()
+class NoSkipDenoiseNetNoPad(NoSkipDenoiseNet):
+    """Large NoSkipDenoiseNet variant without runtime pad/crop preprocessing.
+
+    The input height and width must be divisible by 8 because the network has
+    three 2x downsampling stages. This keeps deployment shape-stable, matching
+    NoSkipDenoiseNetV2's no-padding behavior while preserving the larger
+    DilatedBlock bottleneck from NoSkipDenoiseNet.
+    """
+
+    def forward(self, x):
+        x = F.leaky_relu(self.input_conv(x), negative_slope=0.2)
+
+        enc1 = F.leaky_relu(self.enc1_conv(x), negative_slope=0.2)
+        pool1 = self.enc1_pool(enc1)
+
+        enc2 = F.leaky_relu(self.enc2_conv(pool1), negative_slope=0.2)
+        pool2 = self.enc2_pool(enc2)
+
+        enc3 = F.leaky_relu(self.enc3_conv(pool2), negative_slope=0.2)
+        pool3 = self.enc3_pool(enc3)
+
+        bn = self.bottleneck_dilated(pool3)
+
+        dec3 = self.dec3_up(bn)
+        dec3 = F.leaky_relu(self.dec3_conv(dec3), negative_slope=0.2)
+
+        dec2 = self.dec2_up(dec3)
+        dec2 = F.leaky_relu(self.dec2_conv(dec2), negative_slope=0.2)
+
+        dec1 = self.dec1_up(dec2)
+        dec1 = F.leaky_relu(self.dec1_conv(dec1), negative_slope=0.2)
+
+        return self.output_conv(dec1)
+
+
 # ================================================================================
 # 模型2: NoSkipDenoiseNetV2 (推荐版本 - 精准控制150k参数)
 # ================================================================================

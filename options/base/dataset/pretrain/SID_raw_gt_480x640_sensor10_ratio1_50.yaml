@@ -1,0 +1,15 @@
+datasets:
+  train:
+    name: RAWGT_SonyLong_480x640_sensor10_ratio1_50
+    type: RAWGTDataset
+    dataroot: datasets/ICCV23-LED/Sony_train_long_patches_480x640_sensor10
+    postfix: npz
+
+    zero_clip: false
+    ratio_range: [1, 50]
+    use_patches: true
+
+    use_hflip: true
+    use_rot: false
+    crop_size: ~
+    load_in_mem: false

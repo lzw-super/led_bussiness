@@ -1,0 +1,26 @@
+datasets:
+  train:
+    num_worker_per_gpu: 4
+    batch_size_per_gpu: 1
+    dataset_enlarge_ratio: 1
+    prefetch_mode: ~
+
+train:
+  optim_g:
+    type: Adam
+    lr: !!float 8e-5
+    weight_decay: 0
+    betas: [0.9, 0.999]
+
+  scheduler:
+    type: HandieLR
+    milestones: [70000, 120000]
+    lrs: [4.0e-5, 1.5e-5]
+
+  total_iter: 160000
+  warmup_iter: 5000
+
+  pixel_opt:
+    type: L1Loss
+    loss_weight: 1.0
+    reduction: mean

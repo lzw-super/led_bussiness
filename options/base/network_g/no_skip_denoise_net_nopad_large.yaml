@@ -1,0 +1,18 @@
+# Larger NoSkipDenoiseNet without runtime pad/crop.
+# Inputs must be divisible by 8.
+repnr_opt:
+  dont_convert_module:
+    - 'conv_out'
+    - 'output_conv'
+  branch_num: 5
+  align_opts:
+    init_weight: 1.0
+    init_bias: 0.0
+  convert_pointwise: false
+  convert_depthwise: false
+
+network_g:
+  type: NoSkipDenoiseNetNoPad
+  inchannels: 4
+  outchannels: 4
+  channels: 20
