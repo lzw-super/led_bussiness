@@ -19,6 +19,9 @@ WIDTH=${WIDTH:-1280}
 RATIO=${RATIO:-5}
 BPS=${BPS:-8}
 DEVICE=${DEVICE:-cuda}
+WB_VIS=${WB_VIS:-grayworld}
+WB_REFERENCE=${WB_REFERENCE:-original}
+MANUAL_WB_GAINS=${MANUAL_WB_GAINS:-}
 
 echo "=============================================="
 echo "NoSkipDenoiseNetNoPad-Large sensor10 RAW10 bin test"
@@ -27,7 +30,13 @@ echo "网络: $NETWORK_OPT"
 echo "输出: $SAVE_ROOT"
 echo "RAW : ${WIDTH}x${HEIGHT}, BL=$BLACK_LEVEL, WL=$WHITE_LEVEL, ratio=${RATIO}x"
 echo "设备: $DEVICE"
+echo "WB可视化: $WB_VIS, reference=$WB_REFERENCE"
 echo "=============================================="
+
+EXTRA_ARGS=(--wb_vis "$WB_VIS" --wb_reference "$WB_REFERENCE")
+if [ -n "$MANUAL_WB_GAINS" ]; then
+    EXTRA_ARGS+=(--manual_wb_gains "$MANUAL_WB_GAINS")
+fi
 
 for BIN_PATH in "${BIN_PATHS[@]}"; do
     NAME=$(basename "$BIN_PATH" .bin)
@@ -47,6 +56,7 @@ for BIN_PATH in "${BIN_PATHS[@]}"; do
         --bps "$BPS" \
         --device "$DEVICE" \
         --output_tag "noskip_nopad_large_sensor10_r${RATIO}" \
+        "${EXTRA_ARGS[@]}" \
         --save_preprocessed
 done
 

@@ -100,6 +100,69 @@ def state_looks_like_repnr(state):
     )
 
 
+def channel_stats(raw_4ch):
+    flat = raw_4ch.reshape(4, -1)
+    return {
+        "mean": flat.mean(axis=1),
+        "median": np.median(flat, axis=1),
+        "p99": np.percentile(flat, 99, axis=1),
+    }
+
+
+def format_stats(stats):
+    return (
+        f"mean={np.round(stats['mean'], 4).tolist()}, "
+        f"median={np.round(stats['median'], 4).tolist()}, "
+        f"p99={np.round(stats['p99'], 4).tolist()}"
+    )
+
+
+def gray_world_gains(raw_4ch, gain_clip=8.0):
+    means = channel_stats(raw_4ch)["mean"]
+    green = max(float((means[1] + means[3]) * 0.5), 1e-6)
+    gains = np.array(
+        [
+            green / max(float(means[0]), 1e-6),
+            1.0,
+            green / max(float(means[2]), 1e-6),
+            1.0,
+        ],
+        dtype=np.float32,
+    )
+    return np.clip(gains, 1.0 / gain_clip, gain_clip)
+
+
+def parse_wb_gains(text):
+    values = [float(item.strip()) for item in text.split(",") if item.strip()]
+    if len(values) == 3:
+        return np.array([values[0], values[1], values[2], values[1]], dtype=np.float32)
+    if len(values) == 4:
+        return np.array(values, dtype=np.float32)
+    raise ValueError("--manual_wb_gains expects 3 values (R,G,B) or 4 values (R,G1,B,G2)")
+
+
+def apply_channel_gains(raw_4ch, gains):
+    return np.clip(raw_4ch * gains.reshape(4, 1, 1), 0.0, 1.0)
+
+
+def raw4_to_bgr(raw_4ch, out_max, out_dtype):
+    bayer = depack_bayer_rggb(np.clip(raw_4ch * out_max, 0, out_max).astype(out_dtype))
+    return cv2.cvtColor(bayer, cv2.COLOR_BAYER_BG2BGR)
+
+
+def save_visual_triplet(save_path, output_stem, suffix, original_bgr, denoised_bgr, title):
+    suffix = f"_{suffix}" if suffix else ""
+    original_path = os.path.join(save_path, f"{output_stem}_original{suffix}.png")
+    denoised_path = os.path.join(save_path, f"{output_stem}_denoised{suffix}.png")
+    comparison_path = os.path.join(save_path, f"{output_stem}_comparison{suffix}.png")
+    cv2.imwrite(original_path, original_bgr)
+    cv2.imwrite(denoised_path, denoised_bgr)
+    cv2.imwrite(comparison_path, make_comparison(original_bgr, denoised_bgr, title))
+    print(f"original{suffix}: {original_path}")
+    print(f"denoised{suffix}: {denoised_path}")
+    print(f"comparison{suffix}: {comparison_path}")
+
+
 def make_comparison(original, denoised, title):
     if original.dtype == np.uint16:
         original = (original / 257).astype(np.uint8)
@@ -164,6 +227,24 @@ def main():
     parser.add_argument("--output_tag", default="", help="Suffix tag used in output filenames and titles")
     parser.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"])
     parser.add_argument("--save_preprocessed", action="store_true")
+    parser.add_argument(
+        "--wb_vis",
+        default="grayworld",
+        choices=["none", "grayworld", "manual", "both"],
+        help="Save additional white-balanced visualizations.",
+    )
+    parser.add_argument(
+        "--wb_reference",
+        default="original",
+        choices=["original", "denoised", "separate"],
+        help="Reference image used to compute gray-world WB gains.",
+    )
+    parser.add_argument(
+        "--manual_wb_gains",
+        default="",
+        help="Manual WB gains as R,G,B or R,G1,B,G2, used when --wb_vis is manual/both.",
+    )
+    parser.add_argument("--wb_gain_clip", type=float, default=8.0, help="Clip gray-world WB gains.")
     args = parser.parse_args()
 
     if args.height % 8 != 0 or args.width % 8 != 0:
@@ -192,6 +273,7 @@ def main():
     )
     model_input = np.clip(raw_norm * np.float32(args.ratio), 0.0, 1.0).astype(np.float32)
     print(f"RAW10 范围: [{raw.min()}, {raw.max()}], packed={raw_4ch.shape}, input_mean={model_input.mean():.4f}")
+    print(f"输入四通道统计(R,G1,B,G2): {format_stats(channel_stats(model_input))}")
 
     if args.save_preprocessed:
         prep_path = os.path.join(args.save_path, f"{output_stem}_preprocessed.npz")
@@ -233,32 +315,64 @@ def main():
 
     output = net(torch.from_numpy(model_input[None]).contiguous().to(device)).clip(0, 1).cpu().numpy()[0]
     print(f"输出范围: [{output.min():.4f}, {output.max():.4f}]")
+    print(f"输出四通道统计(R,G1,B,G2): {format_stats(channel_stats(output))}")
 
     out_max = 65535 if args.bps == 16 else 255
     out_dtype = np.uint16 if args.bps == 16 else np.uint8
-    original_bayer = depack_bayer_rggb(np.clip(model_input * out_max, 0, out_max).astype(out_dtype))
-    denoised_bayer = depack_bayer_rggb(np.clip(output * out_max, 0, out_max).astype(out_dtype))
-
-    original_rgb = cv2.cvtColor(original_bayer, cv2.COLOR_BAYER_BG2RGB)
-    denoised_rgb = cv2.cvtColor(denoised_bayer, cv2.COLOR_BAYER_BG2RGB)
-
-    original_path = os.path.join(args.save_path, f"{output_stem}_original.png")
-    denoised_path = os.path.join(args.save_path, f"{output_stem}_denoised.png")
-    comparison_path = os.path.join(args.save_path, f"{output_stem}_comparison.png")
-    cv2.imwrite(original_path, original_rgb)
-    cv2.imwrite(denoised_path, denoised_rgb)
-    cv2.imwrite(
-        comparison_path,
-        make_comparison(
-            original_rgb,
-            denoised_rgb,
-            f"{title_name} | BL={args.black_level} WL={args.white_level} Ratio={args.ratio:g}x",
-        ),
+    original_bgr = raw4_to_bgr(model_input, out_max, out_dtype)
+    denoised_bgr = raw4_to_bgr(output, out_max, out_dtype)
+    save_visual_triplet(
+        args.save_path,
+        output_stem,
+        "",
+        original_bgr,
+        denoised_bgr,
+        f"{title_name} | no WB | BL={args.black_level} WL={args.white_level} Ratio={args.ratio:g}x",
     )
 
-    print(f"original: {original_path}")
-    print(f"denoised: {denoised_path}")
-    print(f"comparison: {comparison_path}")
+    if args.wb_vis in ("grayworld", "both"):
+        if args.wb_reference == "original":
+            original_gains = gray_world_gains(model_input, args.wb_gain_clip)
+            denoised_gains = original_gains
+        elif args.wb_reference == "denoised":
+            denoised_gains = gray_world_gains(output, args.wb_gain_clip)
+            original_gains = denoised_gains
+        else:
+            original_gains = gray_world_gains(model_input, args.wb_gain_clip)
+            denoised_gains = gray_world_gains(output, args.wb_gain_clip)
+        print(
+            "Gray-world WB gains "
+            f"original={np.round(original_gains, 4).tolist()}, "
+            f"denoised={np.round(denoised_gains, 4).tolist()}, "
+            f"reference={args.wb_reference}"
+        )
+        original_wb = raw4_to_bgr(apply_channel_gains(model_input, original_gains), out_max, out_dtype)
+        denoised_wb = raw4_to_bgr(apply_channel_gains(output, denoised_gains), out_max, out_dtype)
+        save_visual_triplet(
+            args.save_path,
+            output_stem,
+            f"wb_grayworld_{args.wb_reference}",
+            original_wb,
+            denoised_wb,
+            f"{title_name} | gray-world WB({args.wb_reference}) | Ratio={args.ratio:g}x",
+        )
+
+    if args.wb_vis in ("manual", "both"):
+        if not args.manual_wb_gains:
+            raise ValueError("--manual_wb_gains is required when --wb_vis is manual or both")
+        manual_gains = parse_wb_gains(args.manual_wb_gains)
+        print(f"Manual WB gains: {np.round(manual_gains, 4).tolist()}")
+        original_manual = raw4_to_bgr(apply_channel_gains(model_input, manual_gains), out_max, out_dtype)
+        denoised_manual = raw4_to_bgr(apply_channel_gains(output, manual_gains), out_max, out_dtype)
+        save_visual_triplet(
+            args.save_path,
+            output_stem,
+            "wb_manual",
+            original_manual,
+            denoised_manual,
+            f"{title_name} | manual WB | Ratio={args.ratio:g}x",
+        )
+
     print("=" * 60)
 
 
