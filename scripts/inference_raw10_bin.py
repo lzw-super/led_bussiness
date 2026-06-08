@@ -34,26 +34,78 @@ def unpack_raw10_mipi(bin_path, width=1280, height=720):
     return raw.reshape(height, width)
 
 
-def pack_bayer_rggb(raw_2d):
+# Bayer CFA 排布表
+# 每个值是一个 dict, 描述 4 个颜色 (R, G1, B, G2) 在 2x2 单元里的 (y, x) 位置
+# 同时给出 OpenCV demosaic 时应当使用的常量 (OpenCV 的命名以 [1,1] 位置颜色为锚)
+CFA_LAYOUTS = {
+    "RGGB": {
+        "R":  (0, 0),
+        "G1": (0, 1),
+        "G2": (1, 0),
+        "B":  (1, 1),
+        "cv2_code": cv2.COLOR_BAYER_BG2BGR,  # OpenCV: BG ↔ RGGB
+    },
+    "BGGR": {
+        "B":  (0, 0),
+        "G1": (0, 1),
+        "G2": (1, 0),
+        "R":  (1, 1),
+        "cv2_code": cv2.COLOR_BAYER_RG2BGR,
+    },
+    "GRBG": {
+        "G1": (0, 0),
+        "R":  (0, 1),
+        "B":  (1, 0),
+        "G2": (1, 1),
+        "cv2_code": cv2.COLOR_BAYER_GB2BGR,
+    },
+    "GBRG": {
+        "G1": (0, 0),
+        "B":  (0, 1),
+        "R":  (1, 0),
+        "G2": (1, 1),
+        "cv2_code": cv2.COLOR_BAYER_GR2BGR,
+    },
+}
+
+
+def pack_bayer_by_cfa(raw_2d, cfa):
+    """按 CFA 排布将 2D Bayer 拆成 (4, H/2, W/2), 通道顺序固定为 [R, G1, B, G2]."""
+    layout = CFA_LAYOUTS[cfa]
+    (ry, rx)   = layout["R"]
+    (g1y, g1x) = layout["G1"]
+    (by, bx)   = layout["B"]
+    (g2y, g2x) = layout["G2"]
     return np.stack(
         [
-            raw_2d[0::2, 0::2],  # R
-            raw_2d[0::2, 1::2],  # G1
-            raw_2d[1::2, 1::2],  # B
-            raw_2d[1::2, 0::2],  # G2
+            raw_2d[ry::2,  rx::2],
+            raw_2d[g1y::2, g1x::2],
+            raw_2d[by::2,  bx::2],
+            raw_2d[g2y::2, g2x::2],
         ],
         axis=0,
     ).astype(np.float32)
 
 
-def depack_bayer_rggb(raw_4ch):
+def depack_bayer_by_cfa(raw_4ch, cfa):
+    """将 (4, H/2, W/2) 还原为 2D Bayer, 像素位置遵循 CFA 排布."""
+    layout = CFA_LAYOUTS[cfa]
     _, height, width = raw_4ch.shape
     out = np.zeros((height * 2, width * 2), dtype=raw_4ch.dtype)
-    out[0::2, 0::2] = raw_4ch[0]
-    out[0::2, 1::2] = raw_4ch[1]
-    out[1::2, 1::2] = raw_4ch[2]
-    out[1::2, 0::2] = raw_4ch[3]
+    (ry, rx)   = layout["R"]
+    (g1y, g1x) = layout["G1"]
+    (by, bx)   = layout["B"]
+    (g2y, g2x) = layout["G2"]
+    out[ry::2,  rx::2]  = raw_4ch[0]
+    out[g1y::2, g1x::2] = raw_4ch[1]
+    out[by::2,  bx::2]  = raw_4ch[2]
+    out[g2y::2, g2x::2] = raw_4ch[3]
     return out
+
+
+def bayer_demosaic_bgr(bayer_2d, cfa):
+    """根据 CFA 调用对应的 OpenCV demosaic, 返回 BGR."""
+    return cv2.cvtColor(bayer_2d, CFA_LAYOUTS[cfa]["cv2_code"])
 
 
 def load_network(net, load_path, param_key=None):
@@ -145,9 +197,51 @@ def apply_channel_gains(raw_4ch, gains):
     return np.clip(raw_4ch * gains.reshape(4, 1, 1), 0.0, 1.0)
 
 
-def raw4_to_bgr(raw_4ch, out_max, out_dtype):
-    bayer = depack_bayer_rggb(np.clip(raw_4ch * out_max, 0, out_max).astype(out_dtype))
-    return cv2.cvtColor(bayer, cv2.COLOR_BAYER_BG2BGR)
+def parse_black_level(text, default=65):
+    """支持单值 '65' 或四通道 '64,65,65,64' 形式, 返回 shape=(4,1,1)."""
+    if text is None or text == "":
+        values = [default] * 4
+    else:
+        values = [float(v.strip()) for v in str(text).split(",") if v.strip()]
+        if len(values) == 1:
+            values = values * 4
+        if len(values) != 4:
+            raise ValueError(f"black_level expects 1 or 4 values, got: {text}")
+    return np.array(values, dtype=np.float32).reshape(4, 1, 1)
+
+
+def parse_white_level(text, default=1023):
+    if text is None or text == "":
+        values = [default] * 4
+    else:
+        values = [float(v.strip()) for v in str(text).split(",") if v.strip()]
+        if len(values) == 1:
+            values = values * 4
+        if len(values) != 4:
+            raise ValueError(f"white_level expects 1 or 4 values, got: {text}")
+    return np.array(values, dtype=np.float32).reshape(4, 1, 1)
+
+
+def raw4_to_bgr(raw_4ch, out_max, out_dtype, cfa, wb_gains=None, gamma=1.0):
+    """将 (4, H/2, W/2) 的 packed Bayer 渲染成 BGR uint8/uint16.
+
+    渲染顺序: 通道增益(白平衡) -> demosaic -> gamma 校正 -> 量化.
+    传入的 raw_4ch 期望已经归一化到 [0, 1].
+    """
+    img = np.clip(raw_4ch, 0.0, 1.0).astype(np.float32)
+    if wb_gains is not None:
+        img = np.clip(img * wb_gains.reshape(4, 1, 1), 0.0, 1.0)
+
+    bayer_float = depack_bayer_by_cfa(img, cfa)
+    # demosaic 之前需要先把数据放回整数域, 否则 cv2 会按浮点处理(部分模式不支持)
+    bayer_int = np.clip(bayer_float * out_max, 0, out_max).astype(out_dtype)
+    bgr = bayer_demosaic_bgr(bayer_int, cfa)
+
+    if gamma is not None and gamma != 1.0:
+        bgr_norm = bgr.astype(np.float32) / float(out_max)
+        bgr_norm = np.clip(bgr_norm, 0.0, 1.0) ** (1.0 / gamma)
+        bgr = np.clip(bgr_norm * out_max, 0, out_max).astype(out_dtype)
+    return bgr
 
 
 def save_visual_triplet(save_path, output_stem, suffix, original_bgr, denoised_bgr, title):
@@ -218,8 +312,18 @@ def main():
     parser.add_argument("-opt", "--network_options", required=True, help="Network YAML path")
     parser.add_argument("--bin_path", required=True, help="Packed MIPI RAW10 bin")
     parser.add_argument("--save_path", default="results/raw10_bin_validation", help="Output directory")
-    parser.add_argument("--black_level", type=int, default=65)
-    parser.add_argument("--white_level", type=int, default=1023)
+    parser.add_argument(
+        "--black_level",
+        type=str,
+        default="65",
+        help="Black level. 单值 '65' 或四通道 '64,65,65,64'.",
+    )
+    parser.add_argument(
+        "--white_level",
+        type=str,
+        default="1023",
+        help="White level. 单值 '1023' 或四通道.",
+    )
     parser.add_argument("--height", type=int, default=720)
     parser.add_argument("--width", type=int, default=1280)
     parser.add_argument("--ratio", type=float, default=1.0)
@@ -227,6 +331,26 @@ def main():
     parser.add_argument("--output_tag", default="", help="Suffix tag used in output filenames and titles")
     parser.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"])
     parser.add_argument("--save_preprocessed", action="store_true")
+    parser.add_argument(
+        "--cfa",
+        default="RGGB",
+        choices=list(CFA_LAYOUTS.keys()),
+        help="Bayer CFA 排布 (左上像素角度的颜色顺序), 决定 pack/depack/demosaic.",
+    )
+    parser.add_argument(
+        "--static_wb_gains",
+        default="",
+        help=(
+            "可视化前应用的静态 WB 增益, 'R,G,B' 或 'R,G1,B,G2'. 留空表示不做 WB."
+            " 推荐根据 sensor 标定值传入, 例如 '1.9,1.0,1.7'."
+        ),
+    )
+    parser.add_argument(
+        "--gamma",
+        type=float,
+        default=2.2,
+        help="可视化时应用的 gamma 校正 (>0). 1.0 表示线性输出.",
+    )
     parser.add_argument(
         "--wb_vis",
         default="grayworld",
@@ -250,6 +374,13 @@ def main():
     if args.height % 8 != 0 or args.width % 8 != 0:
         raise ValueError(f"height/width must be divisible by 8, got {args.height}x{args.width}")
 
+    black_level = parse_black_level(args.black_level)
+    white_level = parse_white_level(args.white_level)
+    if np.any(white_level <= black_level):
+        raise ValueError(f"white_level must be greater than black_level, got BL={black_level.flatten()}, WL={white_level.flatten()}")
+
+    static_wb_gains = parse_wb_gains(args.static_wb_gains) if args.static_wb_gains else None
+
     os.makedirs(args.save_path, exist_ok=True)
     base_name = os.path.splitext(os.path.basename(args.bin_path))[0]
     output_stem = f"{base_name}_{args.output_tag}" if args.output_tag else base_name
@@ -262,15 +393,21 @@ def main():
     print(f"输出: {args.save_path}")
     if args.output_tag:
         print(f"标签: {args.output_tag}")
-    print(f"尺寸: {args.width}x{args.height}, BL/WL={args.black_level}/{args.white_level}, ratio={args.ratio:g}")
+    print(
+        f"尺寸: {args.width}x{args.height}, "
+        f"BL={black_level.flatten().tolist()}, WL={white_level.flatten().tolist()}, "
+        f"ratio={args.ratio:g}, cfa={args.cfa}, gamma={args.gamma}"
+    )
+    if static_wb_gains is not None:
+        print(f"静态 WB 增益(R,G1,B,G2): {np.round(static_wb_gains, 4).tolist()}")
 
     raw = unpack_raw10_mipi(args.bin_path, args.width, args.height)
-    raw_4ch = pack_bayer_rggb(raw)
+    raw_4ch = pack_bayer_by_cfa(raw, args.cfa)
     raw_norm = np.clip(
-        (raw_4ch - np.float32(args.black_level)) / np.float32(args.white_level - args.black_level),
+        (raw_4ch - black_level) / (white_level - black_level),
         0.0,
         1.0,
-    )
+    ).astype(np.float32)
     model_input = np.clip(raw_norm * np.float32(args.ratio), 0.0, 1.0).astype(np.float32)
     print(f"RAW10 范围: [{raw.min()}, {raw.max()}], packed={raw_4ch.shape}, input_mean={model_input.mean():.4f}")
     print(f"输入四通道统计(R,G1,B,G2): {format_stats(channel_stats(model_input))}")
@@ -283,9 +420,10 @@ def main():
             packed_raw=raw_4ch,
             normalized=raw_norm,
             model_input=model_input,
-            black_level=args.black_level,
-            white_level=args.white_level,
+            black_level=black_level,
+            white_level=white_level,
             ratio=args.ratio,
+            cfa=args.cfa,
         )
         print(f"预处理文件: {prep_path}")
 
@@ -319,15 +457,21 @@ def main():
 
     out_max = 65535 if args.bps == 16 else 255
     out_dtype = np.uint16 if args.bps == 16 else np.uint8
-    original_bgr = raw4_to_bgr(model_input, out_max, out_dtype)
-    denoised_bgr = raw4_to_bgr(output, out_max, out_dtype)
+    # 默认渲染: 应用静态 WB(如果有) + gamma 校正, demosaic 按 CFA 走
+    original_bgr = raw4_to_bgr(
+        model_input, out_max, out_dtype, args.cfa, wb_gains=static_wb_gains, gamma=args.gamma
+    )
+    denoised_bgr = raw4_to_bgr(
+        output, out_max, out_dtype, args.cfa, wb_gains=static_wb_gains, gamma=args.gamma
+    )
+    wb_tag = "with_wb" if static_wb_gains is not None else "no_wb"
     save_visual_triplet(
         args.save_path,
         output_stem,
         "",
         original_bgr,
         denoised_bgr,
-        f"{title_name} | no WB | BL={args.black_level} WL={args.white_level} Ratio={args.ratio:g}x",
+        f"{title_name} | {wb_tag} | CFA={args.cfa} γ={args.gamma} Ratio={args.ratio:g}x",
     )
 
     if args.wb_vis in ("grayworld", "both"):
@@ -346,15 +490,19 @@ def main():
             f"denoised={np.round(denoised_gains, 4).tolist()}, "
             f"reference={args.wb_reference}"
         )
-        original_wb = raw4_to_bgr(apply_channel_gains(model_input, original_gains), out_max, out_dtype)
-        denoised_wb = raw4_to_bgr(apply_channel_gains(output, denoised_gains), out_max, out_dtype)
+        original_wb = raw4_to_bgr(
+            model_input, out_max, out_dtype, args.cfa, wb_gains=original_gains, gamma=args.gamma
+        )
+        denoised_wb = raw4_to_bgr(
+            output, out_max, out_dtype, args.cfa, wb_gains=denoised_gains, gamma=args.gamma
+        )
         save_visual_triplet(
             args.save_path,
             output_stem,
             f"wb_grayworld_{args.wb_reference}",
             original_wb,
             denoised_wb,
-            f"{title_name} | gray-world WB({args.wb_reference}) | Ratio={args.ratio:g}x",
+            f"{title_name} | gray-world WB({args.wb_reference}) γ={args.gamma} | Ratio={args.ratio:g}x",
         )
 
     if args.wb_vis in ("manual", "both"):
@@ -362,15 +510,19 @@ def main():
             raise ValueError("--manual_wb_gains is required when --wb_vis is manual or both")
         manual_gains = parse_wb_gains(args.manual_wb_gains)
         print(f"Manual WB gains: {np.round(manual_gains, 4).tolist()}")
-        original_manual = raw4_to_bgr(apply_channel_gains(model_input, manual_gains), out_max, out_dtype)
-        denoised_manual = raw4_to_bgr(apply_channel_gains(output, manual_gains), out_max, out_dtype)
+        original_manual = raw4_to_bgr(
+            model_input, out_max, out_dtype, args.cfa, wb_gains=manual_gains, gamma=args.gamma
+        )
+        denoised_manual = raw4_to_bgr(
+            output, out_max, out_dtype, args.cfa, wb_gains=manual_gains, gamma=args.gamma
+        )
         save_visual_triplet(
             args.save_path,
             output_stem,
             "wb_manual",
             original_manual,
             denoised_manual,
-            f"{title_name} | manual WB | Ratio={args.ratio:g}x",
+            f"{title_name} | manual WB γ={args.gamma} | Ratio={args.ratio:g}x",
         )
 
     print("=" * 60)
