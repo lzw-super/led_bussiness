@@ -1,0 +1,33 @@
+# 小数据再训练专用训练计划
+# 适用场景:在 pretrain 权重基础上,基于约 100~200 个 GT patch 做少量微调
+# 关键调整:
+#   - lr 从 8e-5 降为 2e-5(预训练已收敛,小步走防止破坏)
+#   - 总迭代 8000,warmup 200,milestones 缩放
+#   - dataset_enlarge_ratio=50(把样本量虚拟扩大,使 epoch 更长)
+#   - batch=2(数据小,提升一点 batch 多样性)
+datasets:
+  train:
+    num_worker_per_gpu: 2
+    batch_size_per_gpu: 2
+    dataset_enlarge_ratio: 50
+    prefetch_mode: ~
+
+train:
+  optim_g:
+    type: Adam
+    lr: !!float 2e-5
+    weight_decay: 0
+    betas: [0.9, 0.999]
+
+  scheduler:
+    type: HandieLR
+    milestones: [4000, 6500]
+    lrs: [1.0e-5, 4.0e-6]
+
+  total_iter: 8000
+  warmup_iter: 200
+
+  pixel_opt:
+    type: L1Loss
+    loss_weight: 1.0
+    reduction: mean

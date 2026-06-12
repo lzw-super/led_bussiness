@@ -1,0 +1,33 @@
+# NoSkipDenoiseNetNoPad-Large (sensor10) 少数据再训练配置
+# ------------------------------------------------------------------
+# 场景: 基于已在 Sony->sensor10 数据上预训练好的权重,
+#       使用 10-bit sensor 实采的 6 张 clean(GT) 做小数据再训练,
+#       noisy 仍由虚拟相机 noise_g(VirtualNoisyPairGenerator) 在线生成,
+#       不使用真实 noisy bin。
+# 模型类型: 沿用 RAWImageDenoisingModel + RepNR(与预训练对齐,可直接 strict load)
+# 噪声生成器: noise_g_virtual_sensor10 (与预训练完全一致)
+# ------------------------------------------------------------------
+base:
+- options/base/dataset/finetune/pairs12_gt_sensor10_ratio1_50.yaml
+- options/base/dataset/test/SID_SonyA7S2_virtual_sensor10_val_ratio1_50.yaml
+- options/base/network_g/no_skip_denoise_net_nopad_large.yaml
+- options/base/noise_g/noise_g_virtual_sensor10.yaml
+- options/base/pretrain/no_skip_denoise_net_nopad_large_480x640_sensor10_retrain.yaml
+- options/base/val_and_logger_noskip_large_sensor10_retrain.yaml
+
+name: NoSkipDenoiseNetNoPad_Large_Sensor10_Pairs12GT_Retrain
+model_type: RAWImageDenoisingModel
+scale: 1
+num_gpu: 1
+manual_seed: 2022
+
+path:
+  # 启动脚本里通过 --force_yml 传入实际路径
+  pretrain_network_g: ~
+  predefined_noise_g: ~
+  # 网络结构与预训练完全一致(同 RepNR + 同 channels),strict load 检测 mismatch
+  strict_load_g: true
+  resume_state: ~
+  CRF: datasets/EMoR
+  # 加载 RepNR 的 pretrain 分支参数
+  param_key_g: params

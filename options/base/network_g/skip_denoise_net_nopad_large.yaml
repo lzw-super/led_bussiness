@@ -1,0 +1,19 @@
+# SkipDenoiseNetNoPad: NoSkipDenoiseNetNoPad 的对照变体, 加回 U-Net concat skip.
+# - 通道数, 算子集, 输入约束 (H/W 必须能被 8 整除) 与无 skip 版本保持一致;
+# - 仅用于验证 "无 skip 是否是 10-bit sensor 场景效果不佳的根因".
+repnr_opt:
+  dont_convert_module:
+    - 'conv_out'
+    - 'output_conv'
+  branch_num: 5
+  align_opts:
+    init_weight: 1.0
+    init_bias: 0.0
+  convert_pointwise: false
+  convert_depthwise: false
+
+network_g:
+  type: SkipDenoiseNetNoPad
+  inchannels: 4
+  outchannels: 4
+  channels: 20

@@ -1,0 +1,21 @@
+# Pairs-12 GT 少数据再训练数据集配置
+# 数据来源:6 张 clean RAW10 GT(由 scripts/prepare_raw10_pairs12_gt_retrain.py
+# 切分+翻转后扩展成约 144 个 240x320 packed patch)
+# 训练时由 noise_g (VirtualNoisyPairGenerator + sensor10) 在线生成 noisy
+datasets:
+  train:
+    name: RAWGT_Pairs12_Sensor10_Ratio1_50_Retrain
+    type: RAWGTDataset
+    dataroot: datasets/ICCV23-LED/pairs12_gt_retrain_patches_480x640_sensor10
+    postfix: npz
+
+    zero_clip: false
+    ratio_range: [1, 50]
+    use_patches: true
+
+    # RAWGTDataset 当前未实现在线 flip/rot,这里设置仅为兼容,
+    # 实际几何增强已在离线预处理阶段完成
+    use_hflip: false
+    use_rot: false
+    crop_size: ~
+    load_in_mem: true

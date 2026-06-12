@@ -660,6 +660,102 @@ class NoSkipDenoiseNetNoPad(NoSkipDenoiseNet):
         return self.output_conv(dec1)
 
 
+@ARCH_REGISTRY.register()
+class SkipDenoiseNetNoPad(nn.Module):
+    """带 skip connection 的 NoSkipDenoiseNetNoPad 对照变体.
+
+    设计目的:
+        在与 NoSkipDenoiseNetNoPad 完全相同的 NPU 算子集 / 通道数 / 训练配置下,
+        仅"加回 U-Net 风格的 concat skip", 用于验证 "无 skip 是否是 10-bit
+        sensor 上去噪表现下降的根因".
+
+    与无 skip 版本的关键不同:
+        1. enc1/enc2/enc3 的特征图被缓存, 在解码阶段通过 torch.cat 与上采样结果
+           拼接, 再送入对应的 dec_conv.
+        2. dec_conv 的输入通道相应变宽 (10c / 6c / 3c), 输出通道保持不变,
+           以匹配下一级 ConvTranspose2d 的输入要求.
+        3. 编码/解码主干仍使用 DepthwiseSeparableConv + MaxPool +
+           ConvTranspose2d + DilatedBlock, 所有算子均在目标 NPU 算子列表内.
+
+    通道流 (channels=c):
+        input  4 -> c
+        enc1   c  -> 2c   (cache enc1)
+        enc2   2c -> 4c   (cache enc2)
+        enc3   4c -> 6c   (cache enc3)
+        bottle 6c -> 6c
+        dec3   6c (up to 4c) ++ enc3 (6c) -> 10c -> 4c
+        dec2   4c (up to 2c) ++ enc2 (4c) ->  6c -> 2c
+        dec1   2c (up to c ) ++ enc1 (2c) ->  3c -> c
+        output c -> 4
+
+    输入约束:
+        H, W 必须能被 8 整除 (3 次 2x 下采样).
+    """
+
+    def __init__(self, inchannels=4, outchannels=4, channels=16) -> None:
+        super().__init__()
+
+        # 输入: 普通 conv 保证 4 通道原始信息进入主干
+        self.input_conv = nn.Conv2d(inchannels, channels, kernel_size=3, padding=1)
+
+        # 编码器
+        self.enc1_conv = DepthwiseSeparableConv(channels, channels * 2, kernel_size=3, padding=1)
+        self.enc1_pool = nn.MaxPool2d(kernel_size=2)
+
+        self.enc2_conv = DepthwiseSeparableConv(channels * 2, channels * 4, kernel_size=3, padding=1)
+        self.enc2_pool = nn.MaxPool2d(kernel_size=2)
+
+        self.enc3_conv = DepthwiseSeparableConv(channels * 4, channels * 6, kernel_size=3, padding=1)
+        self.enc3_pool = nn.MaxPool2d(kernel_size=2)
+
+        # 瓶颈: 与无 skip 版本完全一致, 保持参数对位
+        self.bottleneck_dilated = DilatedBlock(channels * 6)
+
+        # 解码器: dec_conv 输入通道 = up 输出通道 + 对应 enc 通道
+        self.dec3_up = nn.ConvTranspose2d(channels * 6, channels * 4, kernel_size=2, stride=2)
+        self.dec3_conv = DepthwiseSeparableConv(channels * 10, channels * 4, kernel_size=3, padding=1)
+
+        self.dec2_up = nn.ConvTranspose2d(channels * 4, channels * 2, kernel_size=2, stride=2)
+        self.dec2_conv = DepthwiseSeparableConv(channels * 6, channels * 2, kernel_size=3, padding=1)
+
+        self.dec1_up = nn.ConvTranspose2d(channels * 2, channels, kernel_size=2, stride=2)
+        self.dec1_conv = DepthwiseSeparableConv(channels * 3, channels, kernel_size=3, padding=1)
+
+        # 输出: 1x1 conv, 保持与无 skip 版本一致以便 deploy/onnx 工具复用
+        self.output_conv = nn.Conv2d(channels, outchannels, kernel_size=1)
+
+    def forward(self, x):
+        x = F.leaky_relu(self.input_conv(x), negative_slope=0.2)
+
+        enc1 = F.leaky_relu(self.enc1_conv(x), negative_slope=0.2)
+        pool1 = self.enc1_pool(enc1)
+
+        enc2 = F.leaky_relu(self.enc2_conv(pool1), negative_slope=0.2)
+        pool2 = self.enc2_pool(enc2)
+
+        enc3 = F.leaky_relu(self.enc3_conv(pool2), negative_slope=0.2)
+        pool3 = self.enc3_pool(enc3)
+
+        bn = self.bottleneck_dilated(pool3)
+
+        # dec3: up + concat(enc3)
+        dec3 = self.dec3_up(bn)
+        dec3 = torch.cat([dec3, enc3], dim=1)
+        dec3 = F.leaky_relu(self.dec3_conv(dec3), negative_slope=0.2)
+
+        # dec2: up + concat(enc2)
+        dec2 = self.dec2_up(dec3)
+        dec2 = torch.cat([dec2, enc2], dim=1)
+        dec2 = F.leaky_relu(self.dec2_conv(dec2), negative_slope=0.2)
+
+        # dec1: up + concat(enc1)
+        dec1 = self.dec1_up(dec2)
+        dec1 = torch.cat([dec1, enc1], dim=1)
+        dec1 = F.leaky_relu(self.dec1_conv(dec1), negative_slope=0.2)
+
+        return self.output_conv(dec1)
+
+
 # ================================================================================
 # 模型2: NoSkipDenoiseNetV2 (推荐版本 - 精准控制150k参数)
 # ================================================================================

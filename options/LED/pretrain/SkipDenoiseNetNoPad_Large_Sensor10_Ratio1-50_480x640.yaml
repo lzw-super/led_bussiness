@@ -1,0 +1,23 @@
+# 对照实验: 在 NoSkipDenoiseNetNoPad_Large_Sensor10_Ratio1-50_480x640 训练设置基础上,
+# 只把网络换成带 skip 的 SkipDenoiseNetNoPad, 其它 (数据集, 噪声生成, 训练超参) 完全一致.
+# 目的: 隔离 "skip connection" 这一个变量, 验证它是否是 10-bit sensor 上效果不足的根因.
+base:
+- options/base/dataset/pretrain/SID_raw_gt_480x640_sensor10_ratio1_50.yaml
+- options/base/dataset/test/SID_SonyA7S2_virtual_sensor10_val_ratio1_50.yaml
+- options/base/network_g/skip_denoise_net_nopad_large.yaml
+- options/base/noise_g/noise_g_virtual_sensor10.yaml
+- options/base/pretrain/no_skip_denoise_net_nopad_large_480x640_sensor10.yaml
+- options/base/val_and_logger_noskip_large_sensor10.yaml
+
+name: SkipDenoiseNetNoPad_Large_Sensor10_Ratio1-50_480x640
+model_type: RAWImageDenoisingModel
+scale: 1
+num_gpu: 1
+manual_seed: 2022
+
+path:
+  pretrain_network_g: ~
+  predefined_noise_g: ~
+  strict_load_g: true
+  resume_state: ~
+  CRF: datasets/EMoR
