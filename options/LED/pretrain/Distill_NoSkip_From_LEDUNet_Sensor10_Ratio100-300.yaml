@@ -1,0 +1,111 @@
+# 知识蒸馏配置: 带 skip 的官方 LED UNet 教师 -> 无 skip 学生
+#
+# 目标: 利用 skip 结构强、边缘信息保留好的教师模型 (LED CVPR20 Pretrain),
+#       通过 输出蒸馏 + 边缘蒸馏 (Sobel + Laplacian) + SSIM 监督, 把"边缘还原能力"
+#       压到 NoSkipDenoiseNetNoPad (无 skip, 嵌入式友好) 学生模型里.
+#
+# 教师权重对应 ratio 100-300 训练, 因此训练数据集 ratio_range 也对齐到 [100, 300]
+# (避免低 ratio 下教师近似恒等映射, 蒸馏信号失效).
+
+base:
+- options/base/dataset/pretrain/SID_raw_gt_480x640_sensor10_ratio1_50.yaml
+- options/base/dataset/test/SID_SonyA7S2_virtual_sensor10_val_ratio1_50.yaml
+- options/base/network_g/no_skip_denoise_net_nopad_large.yaml
+- options/base/noise_g/noise_g_virtual_sensor10.yaml
+- options/base/pretrain/no_skip_denoise_net_nopad_large_480x640_sensor10.yaml
+- options/base/val_and_logger_noskip_large_sensor10.yaml
+
+name: Distill_NoSkip_From_LEDUNet_Sensor10_Ratio100-300
+model_type: DistillationModel
+scale: 1
+num_gpu: 1
+manual_seed: 2022
+
+# ============================================================================
+# 学生模型: NoSkipDenoiseNetNoPad-Large (channels=20), repnr_opt 已在 base
+# (no_skip_denoise_net_nopad_large.yaml) 中给出. 这里不需要再写 network_g /
+# repnr_opt — base 已经覆盖.
+# ============================================================================
+
+# ============================================================================
+# 教师模型: 官方 LED UNet (RepNR, channels=32, branch_num=5)
+# ============================================================================
+teacher:
+  pretrain_network_g: /home/shared_files/model_weights/led/LED_Pretrain_None_None_CVPR20_Setting_Ratio100-300.pth
+  param_key_g: params
+  repnr_opt:
+    dont_convert_module:
+      - 'conv10_1'
+    branch_num: 5
+    align_opts:
+      init_weight: 1.0
+      init_bias: 0.0
+  network_g:
+    type: UNetArch
+    inchannels: 4
+    outchannels: 4
+    channels: 32
+
+path:
+  pretrain_network_g: ~
+  predefined_noise_g: ~
+  strict_load_g: true
+  resume_state: ~
+  CRF: datasets/EMoR
+
+# ============================================================================
+# 训练数据: 复用 sensor10 数据, 但把 ratio_range 提到 [100, 300] 与教师对齐
+# ============================================================================
+datasets:
+  train:
+    ratio_range: [100, 300]
+  val_ratio1:
+    ratios: [100]
+    name: SIDSonyA7S2VirtualSensor10Ratio100
+  val_ratio10:
+    ratios: [200]
+    name: SIDSonyA7S2VirtualSensor10Ratio200
+  val_ratio50:
+    ratios: [300]
+    name: SIDSonyA7S2VirtualSensor10Ratio300
+
+# ============================================================================
+# 训练超参 (沿用 no_skip 大模型的 lr / scheduler / total_iter)
+# ============================================================================
+train:
+  optim_g:
+    type: Adam
+    lr: !!float 8e-5
+    weight_decay: 0
+    betas: [0.9, 0.999]
+
+  scheduler:
+    type: HandieLR
+    milestones: [70000, 120000]
+    lrs: [4.0e-5, 1.5e-5]
+
+  total_iter: 160000
+  warmup_iter: 5000
+
+  # 硬 / 软标签权重
+  alpha: 0.3   # 学生输出 vs GT (硬标签)
+  beta: 1.0    # 学生输出 vs 教师输出 (蒸馏组合损失)
+
+  # 硬标签损失 (学生 vs GT)
+  pixel_opt:
+    type: L1Loss
+    loss_weight: 1.0
+    reduction: mean
+
+  # 软标签蒸馏损失: L1(输出) + Sobel + Laplacian + SSIM
+  distill_opt:
+    type: EdgeAwareDistillationLoss
+    l1_weight: 1.0          # 输出 L1: 学生 ≈ 教师
+    sobel_weight: 0.5       # Sobel(s) ≈ Sobel(t), 一阶边缘
+    laplacian_weight: 0.5   # Lap(s) ≈ Lap(t), 二阶细节
+    ssim_weight: 0.5        # 1 - SSIM(s, t), 结构相似性
+    loss_weight: 1.0
+    num_channels: 4
+    ssim_window_size: 11
+    ssim_sigma: 1.5
+    data_range: 1.0

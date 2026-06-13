@@ -38,8 +38,12 @@ class DistillationModel(RAWBaseModel):
         logger = get_root_logger()
 
         # 获取输入尺寸用于 FLOPs 计算
-        crop_size = opt['datasets']['train'].get('crop_size', 256) if 'datasets' in opt else 256
-        if isinstance(crop_size, int):
+        # 注: yaml 中 crop_size 可能显式写成 ~ (None), 此时用 patch 数据集自带尺寸,
+        # 这里仅用于 FLOPs 估计, 退化到默认 256 即可.
+        crop_size = opt['datasets']['train'].get('crop_size') if 'datasets' in opt else None
+        if crop_size is None:
+            input_shape = (1, 4, 256, 256)
+        elif isinstance(crop_size, int):
             input_shape = (1, 4, crop_size, crop_size)
         else:
             input_shape = (1, 4, crop_size[0], crop_size[1])
