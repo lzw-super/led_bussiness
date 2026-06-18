@@ -1,0 +1,29 @@
+# PlainRepEdgeDenoiseNet + dilation pattern: 修复 ratio50 感受野不足.
+#
+# 背景:
+#   PlainRepEdge 8 个 RepEdgeBlock(dilation=1) 串联等效感受野约 17x17,
+#   ratio50 上 SSIM 仅 0.51 (远低于 noskip 的 0.73), 结构细节出不来.
+#
+# 修改:
+#   通过 dilations=[1, 2, 4] cycle, 让 8 个 block 的 dilation 分别为
+#   [1, 2, 4, 1, 2, 4, 1, 2], 等效感受野扩大到 ~35x35 (比肩 noskip 多尺度).
+#   - 仍含 3 个 dilation=1 block 保留细粒度边缘学习;
+#   - dilation=2 / 4 引入中 / 大感受野, 让网络"借用远处干净像素"推断高噪声区域.
+#
+# 嵌入式部署:
+#   RepEdgeConv 已支持 dilation, switch_to_deploy() 会融合为单个 dilation 3x3 Conv2d.
+#   NPU 算子白名单内的 dilated Conv2d, 部署无副作用.
+#
+# 参数量: 与 plain_repedge_denoise_net 完全相同 (~169k), dilation 不引入新参数.
+
+network_g:
+  type: PlainRepEdgeDenoiseNet
+  img_channel: 4
+  width: 32
+  num_blocks: 8
+  activation: leaky_relu
+  residual: true
+  block_residual: false
+  use_edge: true
+  deploy: false
+  dilations: [1, 2, 4]

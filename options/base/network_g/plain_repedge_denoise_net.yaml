@@ -1,0 +1,24 @@
+# PlainRepEdgeDenoiseNet (priority 3): 无下采样、无长 skip 的 RepEdge baseline.
+#
+# 设计要点:
+#   1. 主干直接在原始 H x W 分辨率上跑, 不做 space_to_depth,
+#      避免下采样导致高频细节损失 (用于排查 RepEdgeDownsample 在 ratio50
+#      上崩盘是否由 downscale=2 引起);
+#   2. RepEdgeConv 训练时含 3x3 / 1x1 / identity / Sobel-Laplacian 边缘分支,
+#      推理时通过 switch_to_deploy() 融合为单个 3x3 Conv2d;
+#   3. 不走 RepNR 系统, 部署权重通过 scripts/embedded_deploy_pth.py 生成.
+#
+# 参数量: width=32, num_blocks=8 -> 约 169k
+# 与 repedge_downsample (176k) 接近, 与 noskip_large (145-200k) 同档,
+# 可与之前实验直接对比 ratio1 / ratio10 / ratio50 三个验证集.
+
+network_g:
+  type: PlainRepEdgeDenoiseNet
+  img_channel: 4
+  width: 32
+  num_blocks: 8
+  activation: leaky_relu
+  residual: true
+  block_residual: false
+  use_edge: true
+  deploy: false
